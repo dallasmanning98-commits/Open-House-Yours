@@ -8,6 +8,18 @@ An interactive 3D model of how a fan-less heater (such as a vent-free gas log in
 
 ![Example house](docs/iso.png)
 
+## Build your house from its address
+
+Type your address and press **🏗 Build my house from this address** (or use **Build from an address** at the top of the builder). The model builds itself:
+
+1. **Finds the house.** The address is geocoded with OpenStreetMap Nominatim.
+2. **Reads the real building outline** from OpenStreetMap (Overpass API): footprint area, length × width from the minimum bounding rectangle, which way the long side runs, plus floors and year built when they're tagged.
+3. **Reads the listing, if you paste it.** Open the home's Zillow, Realtor.com or Redfin page, press Ctrl+A, Ctrl+C, and paste it into the box. The parser picks out living area, beds, baths (full and half), stories (1.5-story counts as 2 levels), basement and year built. The text never leaves your browser. Zillow and Realtor.com can't be read automatically: they block automated access and their terms forbid scraping.
+4. **Generates the base model:** levels and basement; rooms sized by type (living, kitchen, dining, bedrooms, baths, laundry) in two balanced rows per floor; supply registers, cold-air returns, stairwells and doors; window area, wall, window, ceiling and basement insulation, and air leakage set from the construction era; ground temperature from latitude.
+5. **Shows what's real and what's estimated** (✓ real data, ≈ estimate), so you know what to check.
+
+Then customize the envelope, registers, doors and windows in the builder tables before pressing **Apply & simulate**. The address also feeds Live mode's weather.
+
 ## Build your own house
 
 Click **🏠 Edit house** to open the builder:

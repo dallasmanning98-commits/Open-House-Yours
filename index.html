@@ -99,6 +99,12 @@
   .et .del { padding: 1px 6px; color: #fca5a5; background: transparent; border-color: #3b2a2a; }
   .qs { display: grid; grid-template-columns: repeat(4, auto); gap: 6px 14px; align-items: center; background: #111b2e; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
   .qs label { color: #cbd5e1; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.ab { background: #111b2e; border: 1px solid #2563eb55; border-radius: 8px; padding: 9px 11px; display: grid; gap: 6px; }
+  .ab textarea { width: 100%; min-height: 54px; resize: vertical; background: #0b1222; color: #e2e8f0; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 11px; padding: 5px 7px; box-sizing: border-box; }
+  .ab .abrow { display: flex; gap: 8px; } .ab .abrow input { flex: 1; }
+  #abStatus { font-size: 11px; color: var(--text2); line-height: 1.45; }
+  #abStatus table { border-collapse: collapse; width: 100%; margin-top: 4px; } #abStatus td { padding: 2px 6px 2px 0; border-top: 1px solid #1a2436; vertical-align: top; }
+  #abStatus .real { color: #86efac; } #abStatus .est { color: #fcd34d; } #abStatus .err { color: #fca5a5; }
   .envgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 16px; }
   .envgrid label { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: #cbd5e1; margin: 2px 0; }
   #planCanvas { width: 100%; height: 380px; background: #0b1222; border: 1px solid var(--line); border-radius: 8px; display: block; }
@@ -129,6 +135,7 @@
     <div class="row" style="margin:0 0 4px"><label style="font-weight:650"><input type="checkbox" id="liveChk"> Live: real time + local weather</label><span class="pill" id="liveDot">off</span></div>
     <div class="row" style="margin:3px 0"><input type="text" id="addr" spellcheck="false" style="flex:1" placeholder="Your home address (street, city, state ZIP)"><button id="addrBtn">Set</button></div>
     <div id="liveStatus" class="livestat">Type your home address, then press Set.</div>
+    <div class="row" style="margin:4px 0 0"><button id="addrBuild" style="flex:1">🏗 Build my house from this address</button></div>
   </div>
 
   <div class="row">
@@ -219,6 +226,14 @@
     </div>
     <div class="bd-main">
       <div class="bd-body" id="bdBody">
+        <h4>Build from an address</h4>
+        <div class="help">Type the address. The model finds the real building outline (OpenStreetMap), then builds rooms, registers, returns, stairs, doors, windows and an era-based envelope. For better accuracy, open the house's Zillow, Realtor.com or Redfin listing, press Ctrl+A then Ctrl+C, and paste it in the box: sq ft, beds, baths, stories, basement and year built are read from it. Nothing you paste leaves your browser.</div>
+        <div class="ab">
+          <div class="abrow"><input type="text" id="abAddr" spellcheck="false" placeholder="Street, city, state ZIP"><button id="abGo" class="primary">Build my house</button></div>
+          <textarea id="abPaste" spellcheck="false" placeholder="Optional: paste the listing page here (Ctrl+A, Ctrl+C on the Zillow / Realtor.com / Redfin page, then Ctrl+V)"></textarea>
+          <div id="abStatus"></div>
+        </div>
+
         <h4>Quick start: generate a layout</h4>
         <div class="help">Enter the basics to generate a full layout: rooms, registers, returns, stairs, doors and windows. Then fine-tune any table below. Generating replaces the current tables.</div>
         <div class="qs">
@@ -454,6 +469,11 @@
         }
       }
     }
+    return finishLayout(cfg, { ceil, basement, winPct, returns });
+  }
+
+  // Shared second half of layout generation: windows, heater, floor openings, stairs, doors.
+  function finishLayout(cfg, { ceil, basement, winPct, returns }) {
     // windows: % of floor area, scaled by how much exterior wall the room has
     const byLevel = id => cfg.rooms.filter(r => r.level === id);
     for (const r of cfg.rooms) {
@@ -462,15 +482,17 @@
       r.win = ext > 0 ? Math.round(r.w * r.d * winPct / 100) : 0;
     }
     // heater
-    const hRoom = basement ? cfg.rooms[0] : cfg.rooms.find(r => r.level === "L1");
+    const hRoom = (basement && cfg.rooms.find(r => r.id === "bsmt")) || cfg.rooms.find(r => r.level === "L1") || cfg.rooms[0];
     cfg.heater.room = hRoom.id; cfg.heater.wall = "N"; cfg.heater.pos = +(hRoom.x + hRoom.w * 0.6).toFixed(1);
     // openings between consecutive levels: a register in each upper room, from the room directly below
     const lvIds = cfg.levels.map(l => l.id);
     for (let li = 1; li < lvIds.length; li++) {
       const lower = byLevel(lvIds[li - 1]), upper = byLevel(lvIds[li]);
       upper.forEach((u, k) => {
-        const cx = u.x + u.w * 0.55, cz = u.z + u.d * 0.45;
+        let cx = u.x + u.w * 0.55, cz = u.z + u.d * 0.45;
         const below = lower.find(r => cx >= r.x && cx <= r.x + r.w && cz >= r.z && cz <= r.z + r.d) || lower[0];
+        const ix0 = Math.max(u.x, below.x) + 0.7, ix1 = Math.min(u.x + u.w, below.x + below.w) - 0.7, iz0 = Math.max(u.z, below.z) + 0.6, iz1 = Math.min(u.z + u.d, below.z + below.d) - 0.6;
+        if (ix1 > ix0) cx = Math.min(ix1, Math.max(ix0, cx)); if (iz1 > iz0) cz = Math.min(iz1, Math.max(iz0, cz));
         const isB = below.id === "bsmt";
         cfg.openings.push({ id: `s_${u.id}`, type: isB ? "supply" : "grille", from: below.id, to: u.id, x: +cx.toFixed(1), z: +cz.toFixed(1), wIn: 12, hIn: 8, rot: 0, drop: 0 });
         if (isB && (returns === "all" || (returns === "half" && k % 2 === 1))) {
@@ -479,7 +501,7 @@
         }
       });
       // stairwell in the first room of the upper level, near its west wall
-      const u0 = upper[0], sx = u0.x + 1.75, sz = u0.z + Math.min(u0.d - 0.5, 4);
+      const u0 = upper.find(r => !/bath|closet|laundry/i.test(r.name) && r.d >= 8 && r.w >= 4) || upper.find(r => r.d >= 8 && r.w >= 4) || upper[0], sx = u0.x + 1.75, sz = u0.z + Math.min(u0.d - 0.5, 4);
       const b0 = lower.find(r => sx >= r.x && sx <= r.x + r.w && sz >= r.z && sz <= r.z + r.d) || lower[0];
       cfg.openings.push({ id: `st${li}`, type: "stair", from: b0.id, to: u0.id, x: +sx.toFixed(1), z: +sz.toFixed(1), wIn: 36, hIn: 84, rot: 0, drop: 0, closedFt2: 0.3 });
     }
@@ -498,6 +520,147 @@
       }
     }
     return cfg;
+  }
+
+  // ---------- Build a house from real-world facts (address footprint + listing) ----------
+  // Envelope defaults by construction era (typical, not measured).
+  const ERA = [
+    { to: 1939, label: "pre-1940", wallR: 4,  winU: 0.70, bsmtWallR: 1.5, ceilR: 11, ceilLeak: 1.2, leakMult: 1.6, wallLeak: 0.45, rimLeak: 0.45, baseACH: 0.25, win: 12, ceil: 8.5 },
+    { to: 1969, label: "1940–1969", wallR: 7,  winU: 0.65, bsmtWallR: 1.5, ceilR: 19, ceilLeak: 1.0, leakMult: 1.3, wallLeak: 0.35, rimLeak: 0.35, baseACH: 0.18, win: 13, ceil: 8 },
+    { to: 1989, label: "1970–1989", wallR: 11, winU: 0.55, bsmtWallR: 4,  ceilR: 26, ceilLeak: 0.8, leakMult: 1.1, wallLeak: 0.30, rimLeak: 0.30, baseACH: 0.14, win: 14, ceil: 8 },
+    { to: 2009, label: "1990–2009", wallR: 13, winU: 0.45, bsmtWallR: 10, ceilR: 38, ceilLeak: 0.5, leakMult: 1.0, wallLeak: 0.22, rimLeak: 0.22, baseACH: 0.10, win: 15, ceil: 8 },
+    { to: 9999, label: "2010 or newer", wallR: 20, winU: 0.32, bsmtWallR: 15, ceilR: 49, ceilLeak: 0.3, leakMult: 0.7, wallLeak: 0.15, rimLeak: 0.15, baseACH: 0.06, win: 16, ceil: 9 }
+  ];
+  const eraFor = y => ERA.find(e => (y || 1965) <= e.to);
+
+  // Footprint geometry from a lat/lon ring: area, minimum-area rectangle, long-side bearing.
+  function footprint(ring) {
+    const lat0 = ring.reduce((t, p) => t + p.lat, 0) / ring.length, lon0 = ring.reduce((t, p) => t + p.lon, 0) / ring.length;
+    const kx = Math.cos(lat0 * Math.PI / 180) * 111320 / FT, ky = 110540 / FT;
+    const P = ring.map(p => ({ x: (p.lon - lon0) * kx, y: (p.lat - lat0) * ky }));
+    let A = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; A += a.x * b.y - b.x * a.y; } A = Math.abs(A) / 2;
+    const pts = P.slice().sort((a, b) => a.x - b.x || a.y - b.y), cr = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const lo = [], hi = [];
+    for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of pts.slice().reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    const H = lo.slice(0, -1).concat(hi.slice(0, -1));
+    let best = null;
+    for (let i = 0; i < H.length; i++) {
+      const a = H[i], b = H[(i + 1) % H.length], th = Math.atan2(b.y - a.y, b.x - a.x), c = Math.cos(th), s = Math.sin(th);
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (const p of H) { const u = p.x * c + p.y * s, v = -p.x * s + p.y * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      const ar = (u1 - u0) * (v1 - v0); if (!best || ar < best.ar) best = { ar, u: u1 - u0, v: v1 - v0, th };
+    }
+    if (!best) return null;
+    const long = Math.max(best.u, best.v), short = Math.min(best.u, best.v);
+    let th = best.u >= best.v ? best.th : best.th + Math.PI / 2;           // long axis, radians from east, counter-clockwise
+    let bearing = (90 - th * 180 / Math.PI) % 180; if (bearing < 0) bearing += 180;   // compass bearing of the long axis, 0–180
+    return { areaFt2: A, rectFt2: best.ar, longFt: long, shortFt: short, bearingDeg: Math.round(bearing), rectangularity: A / best.ar };
+  }
+
+  // facts: { sqft, stories, beds, baths, basement (true/false/null), year, lat, footprint (from footprint()), finishedBsmt }
+  // Returns { cfg, notes: [{ item, value, source }] }
+  function generateFromFacts(f) {
+    f = Object.assign({ src: {} }, f); f.src = f.src || {};
+    const notes = [], note = (item, value, source) => notes.push({ item, value, source });
+    const era = eraFor(f.year);
+    note("Year built", f.year || "unknown", f.year ? f.src.year : "assumed 1965 for envelope");
+    // stories
+    let stories = f.stories, sqft = f.sqft, fp = f.footprint;
+    if (!stories && sqft && fp) { stories = Math.max(1, Math.min(3, Math.round(sqft / fp.areaFt2))); note("Stories", stories, "estimated: listing sq ft ÷ footprint"); }
+    else if (stories) note("Stories", stories, f.src.stories);
+    else { stories = 1; note("Stories", 1, "assumed"); }
+    stories = Math.max(1, Math.min(3, Math.round(stories)));
+    if (!sqft && fp) { sqft = Math.round(fp.areaFt2 * stories); note("Heated sq ft (above grade)", sqft, "estimated: footprint × stories"); }
+    else if (sqft) note("Heated sq ft (above grade)", sqft, f.src.sqft);
+    else { sqft = 1200; note("Heated sq ft (above grade)", 1200, "assumed"); }
+    // plan size per level
+    const perLevel = sqft / stories;
+    let W, D;
+    if (fp) {
+      const k = Math.sqrt(perLevel / fp.areaFt2); const kk = Math.abs(k - 1) < 0.35 ? k : 1;   // trust the real footprint unless the listing is far off
+      W = fp.longFt * Math.sqrt(fp.areaFt2 / fp.rectFt2) * kk; D = fp.shortFt * Math.sqrt(fp.areaFt2 / fp.rectFt2) * kk;
+      note("Footprint", `${W.toFixed(0)} × ${D.toFixed(0)} ft, long side runs ${fp.bearingDeg}° (compass)`, f.src.footprint + (kk !== 1 ? ", scaled to listing sq ft" : ""));
+    } else { W = Math.sqrt(perLevel * 1.3); D = perLevel / W; note("Footprint", `${W.toFixed(0)} × ${D.toFixed(0)} ft`, "estimated rectangle from sq ft"); }
+    W = Math.round(W * 2) / 2; D = Math.round(D * 2) / 2;
+    const beds = f.beds ?? Math.max(1, Math.min(5, Math.round(sqft / 450)));
+    note("Bedrooms", beds, f.beds != null ? f.src.beds : "estimated from sq ft");
+    const bathsN = f.baths ?? Math.max(1, Math.round(sqft / 900 * 2) / 2);
+    note("Bathrooms", bathsN, f.baths != null ? f.src.baths : "estimated from sq ft");
+    let basement = f.basement;
+    if (basement == null) { basement = (f.lat || 42) > 37 && (f.year || 1965) < 2000; note("Basement", basement ? "yes" : "no", "guessed from location and age"); }
+    else note("Basement", basement ? "yes" : "no", f.src.basement);
+    note("Envelope", `${era.label} defaults: walls R-${era.wallR}, windows U-${era.winU}, ceiling R-${era.ceilR}`, "typical for era (calibrate)");
+
+    // room program
+    const full = Math.floor(bathsN), half = bathsN - full >= 0.25 ? 1 : 0;
+    const W8 = { Living: 1.6, Kitchen: 1.1, Dining: 0.9, "Primary bed": 1.35, Bed: 1.0, Bath: 0.45, "Half bath": 0.25, Laundry: 0.35, Bonus: 1.0, Office: 0.8 };
+    const pub = ["Living", "Kitchen"]; if (sqft / stories > 900 || sqft > 1500) pub.push("Dining");
+    const bedNames = Array.from({ length: beds }, (_, i) => i === 0 && beds > 1 ? "Primary bed" : "Bed " + (i + (beds > 1 ? 0 : 1)));
+    const bathNames = Array.from({ length: full }, (_, i) => full > 1 ? "Bath " + (i + 1) : "Bath");
+    if (half) bathNames.push("Half bath");
+    const lvRooms = Array.from({ length: stories }, () => ({ front: [], back: [] }));
+    lvRooms[0].front.push(...pub);
+    if (stories === 1) { lvRooms[0].back.push(...bedNames, ...bathNames); if (!basement && sqft > 1600) lvRooms[0].back.push("Laundry"); }
+    else {
+      const up = bedNames.slice(), downBath = half ? ["Half bath"] : (full > 1 ? [bathNames[bathNames.length - 1]] : []);
+      const upBaths = bathNames.filter(b => !downBath.includes(b));
+      if (beds >= 4) lvRooms[0].back.push(up.pop());
+      lvRooms[0].back.push(...downBath); if (!basement) lvRooms[0].back.push("Laundry");
+      if (!upBaths.length && !downBath.length) upBaths.push("Bath");
+      const nUp = stories - 1;
+      up.forEach((b, i) => lvRooms[1 + (i % nUp)].back.push(b));
+      upBaths.forEach((b, i) => lvRooms[1 + (i % nUp)].front.push(b));
+      for (let L = 1; L < stories; L++) { if (!lvRooms[L].front.length) lvRooms[L].front.push(L === 1 ? "Landing" : "Loft"); if (!lvRooms[L].back.length) lvRooms[L].back.push("Bonus"); }
+    }
+    if (!lvRooms[0].back.length) lvRooms[0].back.push(stories > 1 ? "Office" : "Bed 1");
+    const wOf = n => W8[n] ?? (n.startsWith("Bed") ? W8.Bed : n.startsWith("Bath") ? W8.Bath : n === "Landing" || n === "Loft" ? 0.6 : 1);
+
+    const cfg = clone(PRESET);
+    cfg.name = (f.address ? f.address.split(",")[0] + " · " : "") + `${Math.round(sqft)} ft² · ${stories} stor${stories > 1 ? "ies" : "y"}${basement ? " + basement" : ""}`;
+    cfg.levels = []; cfg.rooms = []; cfg.openings = []; cfg.doors = [];
+    const x0 = -W / 2, z0 = -D / 2, ceil = era.ceil;
+    if (basement) { cfg.levels.push({ id: "B", name: "Basement", height: 7.5, belowGrade: 6 }); cfg.rooms.push({ id: "bsmt", name: f.finishedBsmt ? "Basement (finished)" : "Basement", level: "B", x: x0, z: z0, w: W, d: D, win: 0 }); }
+    const used = new Set(), idOf = n => { let b = n.toLowerCase().replace(/[^a-z0-9]+/g, ""), id = b, k = 2; while (used.has(id)) id = b + k++; used.add(id); return id; };
+    lvRooms.forEach((lv, li) => {
+      const lid = "L" + (li + 1); cfg.levels.push({ id: lid, name: "Level " + (li + 1), height: ceil, belowGrade: 0 });
+      // split the level's rooms into two balanced rows (public rooms first), with minimum room sizes
+      const all = [...lv.front, ...lv.back], total = all.reduce((t, n) => t + wOf(n), 0);
+      let rows = [all];
+      if (all.length > 2 && D >= 16) {
+        let acc = 0, cut = 1, bestGap = 1e9;
+        for (let k = 1; k < all.length; k++) { acc += wOf(all[k - 1]); const g = Math.abs(acc - total / 2); if (g < bestGap) { bestGap = g; cut = k; } }
+        rows = [all.slice(0, cut), all.slice(cut)];
+      }
+      const minW = n => /bath/i.test(n) ? 5 : /laundry/i.test(n) ? 6 : 8;
+      const tot = rows.map(r => r.reduce((t, n) => t + wOf(n), 0)), sum = tot.reduce((a, b) => a + b, 0);
+      let z = z0;
+      rows.forEach((row, ri) => {
+        const rd = ri === rows.length - 1 ? z0 + D - z : Math.max(8, Math.min(D - 8, Math.round(D * tot[ri] / sum * 2) / 2));
+        // widths proportional to weight, with minimums; then rescale the rest to fill the row
+        let ws = row.map(n => W * wOf(n) / tot[ri]);
+        const fixed = row.map(() => false);
+        for (let it = 0; it < 4; it++) {
+          ws.forEach((w, i) => { if (w < minW(row[i]) - 1e-6) fixed[i] = true; });
+          const fixedSum = ws.reduce((t, w, i) => t + (fixed[i] ? minW(row[i]) : 0), 0);
+          const freeW = row.reduce((t, n, i) => t + (fixed[i] ? 0 : wOf(n)), 0);
+          ws = row.map((n, i) => fixed[i] ? minW(n) : Math.max(0, W - fixedSum) * wOf(n) / (freeW || 1));
+        }
+        let x = x0;
+        row.forEach((n, ci) => {
+          const rw = ci === row.length - 1 ? x0 + W - x : Math.round(ws[ci] * 2) / 2;
+          cfg.rooms.push({ id: idOf(n), name: n, level: lid, x: +x.toFixed(2), z: +z.toFixed(2), w: +rw.toFixed(2), d: +rd.toFixed(2), win: 0 });
+          x += rw;
+        });
+        z += rd;
+      });
+    });
+    cfg.envelope = Object.assign(cfg.envelope, { wallR: era.wallR, winU: era.winU, bsmtWallR: era.bsmtWallR, leakMult: era.leakMult, wallLeak: era.wallLeak, rimLeak: era.rimLeak, baseACH: era.baseACH });
+    if (f.lat) { cfg.envelope.groundF = Math.round(Math.max(40, Math.min(78, 77 - 1.64 * (f.lat - 25.8)))); note("Ground temperature", cfg.envelope.groundF + " °F", "estimated from latitude"); }
+    cfg.attic = Object.assign(cfg.attic, { ceilR: era.ceilR, ceilLeak: era.ceilLeak, ridge: Math.round(Math.max(4, Math.min(10, D / 2 * 0.5)) * 2) / 2 });
+    finishLayout(cfg, { ceil, basement, winPct: era.win, returns: (f.year || 1965) < 1980 ? "half" : "all" });
+    cfg.site = { address: f.address || "", lat: f.lat ?? null, lon: f.lon ?? null, bearingDeg: fp ? fp.bearingDeg : null, osm: f.osm || null, facts: notes };
+    return { cfg, notes };
   }
 
   class HouseModel {
@@ -816,7 +979,7 @@
   }
 
   global.HouseModel = HouseModel;
-  global.HouseUtil = { F2C, C2F, W2BTU, M3S2CFM, OUT, PRESET, clone, validate, generate, roomEdges, sharedWall, openingRect, interArea };
+  global.HouseUtil = { F2C, C2F, W2BTU, M3S2CFM, OUT, PRESET, clone, validate, generate, generateFromFacts, footprint, roomEdges, sharedWall, openingRect, interArea };
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
 
@@ -1185,6 +1348,94 @@
       basement: $("qsBsmt").value === "1", winPct: +$("qsWin").value || 12, returns: $("qsRet").value });
     planLevel = 0; renderBuilder();
   };
+  // ---------- Build from an address ----------
+  const numW = { one: 1, two: 2, three: 3, "1": 1, "2": 2, "3": 3 };
+  function parseListing(txt) {
+    const t = (txt || "").replace(/ /g, " ").replace(/\r/g, ""), out = {}, src = "listing you pasted";
+    const n = v => parseFloat(String(v).replace(/,/g, ""));
+    // living area: skip lot sizes and price per sq ft
+    const re = /([\d,]{3,6})\s*(?:sq\.?\s*ft\.?|sqft|square\s+feet)/gi; let m;
+    while ((m = re.exec(t))) {
+      const pre = t.slice(Math.max(0, m.index - 14), m.index).toLowerCase(), post = t.slice(m.index + m[0].length, m.index + m[0].length + 6).toLowerCase(), v = n(m[1]);
+      if (/lot|per|\/|\$\s*$/.test(pre) || /^\s*lot/.test(post) || v < 300 || v > 12000) continue; out.sqft = v; break;
+    }
+    if (!out.sqft) { m = t.match(/(?:living area|finished (?:sq(?:uare)?\.? ?f(?:ee|oo)?t|area)|above grade finished area)[^\d]{0,15}([\d,]{3,6})/i); if (m && n(m[1]) >= 300) out.sqft = n(m[1]); }
+    m = t.match(/bedrooms?(?: total)?:\s*(\d{1,2})/i) || t.match(/(\d{1,2})\s*(?:bd|bds|beds?|bedrooms?)(?![a-z])/i); if (m) out.beds = +m[1];
+    m = t.match(/(\d{1,2}(?:\.\d)?)\s*(?:ba|baths?|bathrooms?)(?![a-z])/i) || t.match(/bathrooms?(?: total)?:\s*(\d{1,2}(?:\.\d)?)/i); if (m) out.baths = +m[1];
+    const fb = t.match(/full bath(?:room)?s?:?\s*(\d)/i), hb = t.match(/(?:1\/2|half) bath(?:room)?s?:?\s*(\d)/i);
+    if (fb && hb) out.baths = +fb[1] + 0.5 * +hb[1];
+    m = t.match(/(?:year built|built in)\s*:?\s*((?:18|19|20)\d{2})/i); if (m) out.year = +m[1];
+    m = t.match(/(?:stories|levels|story|number of stories)\s*:?\s*(one|two|three|[123](?:\.5)?)(?![\d.])/i) || t.match(/\b([123](?:\.5)?|one|two|three)[- ]?stor(?:y|ies)\b/i);
+    if (m) { const v = m[1].toLowerCase(); out.stories = numW[v] || Math.ceil(parseFloat(v)); }
+    m = t.match(/basement\s*(?:features|type|info)?\s*:?\s*([^\n]{0,60})/i);
+    if (m) { const b = m[1].toLowerCase(); if (/\bno\b|none|slab|crawl/.test(b) && !/finished|full|partial/.test(b)) out.basement = false; else if (/finish|full|partial|yes|walk|daylight|unfinished/.test(b)) { out.basement = true; out.finishedBsmt = /\bfinished/.test(b) && !/unfinished/.test(b); } }
+    if (out.basement == null && /foundation[^\n]{0,40}basement/i.test(t)) out.basement = true;
+    if (out.basement == null && /foundation[^\n]{0,40}(slab|crawl)/i.test(t)) out.basement = false;
+    const srcs = {}; for (const k in out) srcs[k] = src;
+    return { facts: out, src: srcs };
+  }
+  async function osmBuilding(lat, lon) {
+    const q = `[out:json][timeout:25];(way["building"](around:45,${lat},${lon});relation["building"](around:45,${lat},${lon}););out tags geom;`;
+    // ask several public Overpass servers at once and take the first good answer
+    const eps = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+    const ctl = eps.map(() => new AbortController()), timer = setTimeout(() => ctl.forEach(c => c.abort()), 45000);
+    let j;
+    try {
+      j = await Promise.any(eps.map(async (u, i) => {
+        const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl[i].signal });
+        if (!r.ok) throw new Error(r.status); const t = await r.text(); if (!t.startsWith("{")) throw new Error("bad reply"); return JSON.parse(t);
+      }));
+    } catch (e) { throw new Error("OpenStreetMap building servers are busy"); }
+    finally { clearTimeout(timer); ctl.forEach(c => c.abort()); }
+    const inside = (pt, ring) => { let c = false; for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) { const a = ring[i], b = ring[k]; if ((a.lat > pt.lat) !== (b.lat > pt.lat) && pt.lon < (b.lon - a.lon) * (pt.lat - a.lat) / (b.lat - a.lat) + a.lon) c = !c; } return c; };
+    const cands = [];
+    for (const el of j.elements || []) {
+      let ring = el.geometry; if (!ring && el.members) { const o = el.members.find(mm => mm.role === "outer" && mm.geometry); ring = o && o.geometry; }
+      if (!ring || ring.length < 4) continue;
+      const tg = el.tags || {}, bt = tg.building;
+      if (/garage|shed|carport|roof|garages/.test(bt)) continue;
+      const cLat = ring.reduce((t, p) => t + p.lat, 0) / ring.length, cLon = ring.reduce((t, p) => t + p.lon, 0) / ring.length;
+      const dist = Math.hypot((cLat - lat) * 110540, (cLon - lon) * 111320 * Math.cos(lat * Math.PI / 180));
+      const fp = HouseUtil.footprint(ring); if (!fp || fp.areaFt2 < 250) continue;
+      cands.push({ el, ring, tg, fp, dist, hit: inside({ lat, lon }, ring), addr: !!tg["addr:housenumber"] });
+    }
+    cands.sort((a, b) => (b.hit - a.hit) || (a.dist - b.dist));
+    return cands[0] || null;
+  }
+  async function buildFromAddress() {
+    const q = $("abAddr").value.trim(), st = $("abStatus");
+    if (!q) { st.innerHTML = `<span class="err">Type an address first.</span>`; $("abAddr").focus(); return; }
+    $("abGo").disabled = true;
+    try {
+      st.innerHTML = "Finding the address…";
+      const loc = await geocode(q);
+      const L = parseListing($("abPaste").value), facts = Object.assign({}, L.facts), src = Object.assign({}, L.src);
+      let osm = null;
+      if (loc.exact) {
+        st.innerHTML = "Looking up the building outline on OpenStreetMap…";
+        try { osm = await osmBuilding(loc.lat, loc.lon); } catch (e) { console.warn("OSM lookup failed", e); }
+      }
+      if (osm) {
+        facts.footprint = osm.fp; src.footprint = `OpenStreetMap building ${osm.el.type} ${osm.el.id}` + (osm.hit ? "" : ` (nearest, ${Math.round(osm.dist)} m away)`);
+        const lv = parseInt(osm.tg["building:levels"]); if (!facts.stories && lv >= 1 && lv <= 3) { facts.stories = lv; src.stories = "OpenStreetMap building:levels"; }
+        const yr = parseInt(osm.tg.start_date); if (!facts.year && yr > 1800 && yr < 2100) { facts.year = yr; src.year = "OpenStreetMap start_date"; }
+      }
+      const { cfg, notes } = HouseUtil.generateFromFacts(Object.assign(facts, { src, lat: loc.lat, lon: loc.lon, address: loc.label, osm: osm ? { type: osm.el.type, id: osm.el.id } : null }));
+      draft = cfg; planLevel = Math.min(1, cfg.levels.length - 1); renderBuilder();
+      $("addr").value = q; live.loc = loc; store.set("ht3d.loc", loc);
+      const real = s => /listing|OpenStreetMap/.test(s);
+      st.innerHTML = `📍 ${esc(loc.label)}${loc.exact ? "" : " <span class='est'>(approximate location)</span>"}<br>` +
+        (osm ? "" : `<span class="est">No building outline found on OpenStreetMap; the footprint is estimated.</span><br>`) +
+        `<table>${notes.map(n => `<tr><td>${esc(n.item)}</td><td>${esc(n.value)}</td><td class="${real(n.source) ? "real" : "est"}">${real(n.source) ? "✓ " : "≈ "}${esc(n.source)}</td></tr>`).join("")}</table>` +
+        `<div style="margin-top:4px">✓ = from real data · ≈ = estimated. Review the tables below (envelope, registers, doors, windows), then press <b>Apply &amp; simulate</b>.</div>`;
+    } catch (e) {
+      st.innerHTML = `<span class="err">Couldn't build from that address (${esc(e.message)}). Check the address, or use Quick start below.</span>`;
+    } finally { $("abGo").disabled = false; }
+  }
+  $("abGo").onclick = buildFromAddress;
+  $("abAddr").onkeydown = e => { if (e.key === "Enter") buildFromAddress(); };
+  $("addrBuild").onclick = () => { B.open(); $("abAddr").value = $("addr").value.trim(); if ($("abAddr").value) buildFromAddress(); else $("abAddr").focus(); };
+
   document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
     const k = b.dataset.add, d = draft, lv = d.levels[planLevel] || d.levels[0];
     const uid = p => { let n = 1; while ([...d.rooms, ...d.openings, ...d.doors, ...d.levels].some(o => o.id === p + n)) n++; return p + n; };
