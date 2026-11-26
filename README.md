@@ -1,8 +1,10 @@
-# House Thermosiphon 3D
+# Open House Yours
+
+*Basement thermosiphon 3D: build your house, watch the heat move.*
 
 An interactive 3D model of how a fan-less heater (such as a vent-free gas log in the basement) heats a house by gravity alone. Warm air rises through floor registers and stairwells, cool air sinks back down cold-air returns, and heat leaks out through walls, windows, the ground and the attic.
 
-**▶ Run it:** https://dallasmanning98-commits.github.io/basement-thermosiphon-3d/
+**▶ Run it:** https://dallasmanning98-commits.github.io/Open-House-Yours/
 
 ![Example house](docs/iso.png)
 
