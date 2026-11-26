@@ -619,7 +619,7 @@
     const wOf = n => W8[n] ?? (n.startsWith("Bed") ? W8.Bed : n.startsWith("Bath") ? W8.Bath : n === "Landing" || n === "Loft" ? 0.6 : 1);
 
     const cfg = clone(PRESET);
-    cfg.name = (f.address ? f.address.split(",")[0] + " · " : "") + `${Math.round(sqft)} ft² · ${stories} stor${stories > 1 ? "ies" : "y"}${basement ? " + basement" : ""}`;
+    cfg.name = (f.address ? f.address.split(",")[0] + " · " : "") + `${Math.round(sqft)} ft² · ${f.halfStory ? stories - 0.5 : stories} stor${stories > 1 ? "ies" : "y"}${basement ? " + basement" : ""}`;
     cfg.levels = []; cfg.rooms = []; cfg.openings = []; cfg.doors = [];
     const x0 = -W / 2, z0 = -D / 2, ceil = era.ceil;
     if (basement) { cfg.levels.push({ id: "B", name: "Basement", height: 7.5, belowGrade: 6 }); cfg.rooms.push({ id: "bsmt", name: f.finishedBsmt ? "Basement (finished)" : "Basement", level: "B", x: x0, z: z0, w: W, d: D, win: 0 }); }
