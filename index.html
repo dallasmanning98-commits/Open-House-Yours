@@ -568,7 +568,7 @@
     // stories
     let stories = f.stories, sqft = f.sqft, fp = f.footprint;
     if (!stories && sqft && fp) { stories = Math.max(1, Math.min(3, Math.round(sqft / fp.areaFt2))); note("Stories", stories, "estimated: listing sq ft ÷ footprint"); }
-    else if (stories) note("Stories", stories, f.src.stories);
+    else if (stories) note("Stories", f.halfStory ? `${stories - 0.5} (top floor is a half story)` : stories, f.src.stories);
     else { stories = 1; note("Stories", 1, "assumed"); }
     stories = Math.max(1, Math.min(3, Math.round(stories)));
     if (!sqft && fp) { sqft = Math.round(fp.areaFt2 * stories); note("Heated sq ft (above grade)", sqft, "estimated: footprint × stories"); }
@@ -578,9 +578,11 @@
     const perLevel = sqft / stories;
     let W, D;
     if (fp) {
-      const k = Math.sqrt(perLevel / fp.areaFt2); const kk = Math.abs(k - 1) < 0.35 ? k : 1;   // trust the real footprint unless the listing is far off
-      W = fp.longFt * Math.sqrt(fp.areaFt2 / fp.rectFt2) * kk; D = fp.shortFt * Math.sqrt(fp.areaFt2 / fp.rectFt2) * kk;
-      note("Footprint", `${W.toFixed(0)} × ${D.toFixed(0)} ft, long side runs ${fp.bearingDeg}° (compass)`, f.src.footprint + (kk !== 1 ? ", scaled to listing sq ft" : ""));
+      // keep the real outline; shrink it to the bounding-rectangle shape with the same area
+      W = fp.longFt * Math.sqrt(fp.areaFt2 / fp.rectFt2); D = fp.shortFt * Math.sqrt(fp.areaFt2 / fp.rectFt2);
+      note("Footprint", `${W.toFixed(0)} × ${D.toFixed(0)} ft (${Math.round(fp.areaFt2)} ft²), long side runs ${fp.bearingDeg}° compass`, f.src.footprint);
+      const modelFt2 = fp.areaFt2 * (stories - (f.halfStory ? 0.5 : 0));
+      if (f.sqft && Math.abs(modelFt2 / f.sqft - 1) > 0.25) note("Check", `footprint × floors ≈ ${Math.round(modelFt2)} ft² vs ${f.sqft} ft² in the listing`, "estimate: an addition, porch, or the wrong building may be outlined");
     } else { W = Math.sqrt(perLevel * 1.3); D = perLevel / W; note("Footprint", `${W.toFixed(0)} × ${D.toFixed(0)} ft`, "estimated rectangle from sq ft"); }
     W = Math.round(W * 2) / 2; D = Math.round(D * 2) / 2;
     const beds = f.beds ?? Math.max(1, Math.min(5, Math.round(sqft / 450)));
@@ -623,7 +625,8 @@
     if (basement) { cfg.levels.push({ id: "B", name: "Basement", height: 7.5, belowGrade: 6 }); cfg.rooms.push({ id: "bsmt", name: f.finishedBsmt ? "Basement (finished)" : "Basement", level: "B", x: x0, z: z0, w: W, d: D, win: 0 }); }
     const used = new Set(), idOf = n => { let b = n.toLowerCase().replace(/[^a-z0-9]+/g, ""), id = b, k = 2; while (used.has(id)) id = b + k++; used.add(id); return id; };
     lvRooms.forEach((lv, li) => {
-      const lid = "L" + (li + 1); cfg.levels.push({ id: lid, name: "Level " + (li + 1), height: ceil, belowGrade: 0 });
+      const lid = "L" + (li + 1), half = f.halfStory && li === stories - 1 && li > 0;
+      cfg.levels.push({ id: lid, name: "Level " + (li + 1) + (half ? " (half story)" : ""), height: half ? 7 : ceil, belowGrade: 0 });
       // split the level's rooms into two balanced rows (public rooms first), with minimum room sizes
       const all = [...lv.front, ...lv.back], total = all.reduce((t, n) => t + wOf(n), 0);
       let rows = [all];
@@ -1366,7 +1369,7 @@
     if (fb && hb) out.baths = +fb[1] + 0.5 * +hb[1];
     m = t.match(/(?:year built|built in)\s*:?\s*((?:18|19|20)\d{2})/i); if (m) out.year = +m[1];
     m = t.match(/(?:stories|levels|story|number of stories)\s*:?\s*(one|two|three|[123](?:\.5)?)(?![\d.])/i) || t.match(/\b([123](?:\.5)?|one|two|three)[- ]?stor(?:y|ies)\b/i);
-    if (m) { const v = m[1].toLowerCase(); out.stories = numW[v] || Math.ceil(parseFloat(v)); }
+    if (m) { const v = m[1].toLowerCase(); out.stories = numW[v] || Math.ceil(parseFloat(v)); if (/\.5$/.test(v)) out.halfStory = true; }
     m = t.match(/basement\s*(?:features|type|info)?\s*:?\s*([^\n]{0,60})/i);
     if (m) { const b = m[1].toLowerCase(); if (/\bno\b|none|slab|crawl/.test(b) && !/finished|full|partial/.test(b)) out.basement = false; else if (/finish|full|partial|yes|walk|daylight|unfinished/.test(b)) { out.basement = true; out.finishedBsmt = /\bfinished/.test(b) && !/unfinished/.test(b); } }
     if (out.basement == null && /foundation[^\n]{0,40}basement/i.test(t)) out.basement = true;
