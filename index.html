@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Basement Gas Log Thermosiphon — 3D Airflow Model</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: rgba(15, 23, 42, 0.94); --line: #273449; --line2: #334155;
+    --text: #e5e7eb; --text2: #9ca3af; --text3: #6b7280; --accent: #60a5fa; --warm: #e76624; --cold: #338ced;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
+    background: radial-gradient(ellipse at 60% 35%, #1b2740 0%, #0d1424 55%, #070b14 100%); user-select: none; }
+  #view { position: fixed; inset: 0; }
+  #view canvas { display: block; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+
+  #ui { position: fixed; top: 12px; left: 12px; bottom: 12px; width: 340px; overflow-y: auto; background: var(--panel);
+    padding: 12px 14px 16px; border-radius: 12px; border: 1px solid var(--line); font-size: 12px; backdrop-filter: blur(6px); z-index: 5; }
+  #ui::-webkit-scrollbar { width: 8px; } #ui::-webkit-scrollbar-thumb { background: #1f2a3d; border-radius: 4px; }
+  h1 { margin: 0; font-size: 15px; color: var(--accent); font-weight: 650; }
+  .sub { color: var(--text2); font-size: 11px; margin: 2px 0 8px; }
+  h3 { margin: 12px 0 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text2);
+    border-top: 1px solid var(--line); padding-top: 8px; font-weight: 600; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 5px 0; }
+  .row > span:first-child { color: #cbd5e1; }
+  select, button, input[type=number] { background: #1e293b; color: var(--text); border: 1px solid #3b4a61; border-radius: 5px;
+    padding: 3px 6px; font-size: 11px; font-family: inherit; }
+  input[type=number] { width: 70px; text-align: right; }
+  button { cursor: pointer; } button:hover, select:hover { background: #2a3850; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 4px; }
+  .clock { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .live { border: 1px solid #1d3a63; background: rgba(29,58,99,0.18); border-radius: 8px; padding: 7px 9px; margin-bottom: 8px; }
+  .live input[type=text] { background: #0f172a; color: var(--text); border: 1px solid #3b4a61; border-radius: 5px; padding: 4px 6px; font-size: 11px; font-family: inherit; }
+  .livestat { color: var(--text2); font-size: 10.5px; line-height: 1.4; }
+  .pill.on { background: #14532d; color: #bbf7d0; border-color: #166534; }
+  select:disabled, input:disabled { opacity: 0.45; cursor: not-allowed; }
+  .pill { font-size: 10px; padding: 1px 6px; border-radius: 9px; background: #1e293b; color: var(--text2); border: 1px solid var(--line2); }
+
+  .burner { border: 1px solid #4b3a22; background: linear-gradient(90deg, rgba(231,102,36,0.10), rgba(231,102,36,0.02)); border-radius: 8px; padding: 7px 9px; margin-top: 8px; }
+  .burner .mode { font-weight: 700; font-size: 12.5px; }
+  .meter { height: 7px; border-radius: 4px; background: #1e293b; overflow: hidden; margin-top: 5px; }
+  .meter > div { height: 100%; width: 0%; border-radius: 4px; background: linear-gradient(90deg, #f59e0b, #e76624); transition: width .3s; }
+
+  .zone { display: grid; grid-template-columns: 10px 1fr auto auto; align-items: center; gap: 7px; padding: 4px 7px; margin: 2px 0;
+    border-radius: 6px; background: #131c2e; border: 1px solid transparent; cursor: pointer; }
+  .zone:hover { border-color: var(--line2); } .zone.sel { border-color: var(--accent); }
+  .zone .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .zone .t { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .zone .trend { color: var(--text2); font-size: 10.5px; font-variant-numeric: tabular-nums; width: 52px; text-align: right; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { color: var(--text3); font-weight: 600; font-size: 10px; text-align: right; padding: 2px 3px; }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 3px 3px; text-align: right; border-top: 1px solid #1a2436; }
+  .up { color: #f59e0b; } .down { color: #60a5fa; }
+
+  .chartwrap { position: relative; }
+  #chart { width: 100%; height: 150px; display: block; }
+  #chartTip { position: absolute; pointer-events: none; background: rgba(2,6,23,0.95); border: 1px solid var(--line2); border-radius: 6px;
+    padding: 5px 7px; font-size: 10.5px; display: none; white-space: nowrap; z-index: 3; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 10.5px; color: var(--text2); }
+  .legend i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 4px; border-radius: 1px; }
+
+  .barrow { display: grid; grid-template-columns: 96px 1fr 62px; align-items: center; gap: 6px; margin: 3px 0; font-variant-numeric: tabular-nums; }
+  .barrow .b { height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; }
+  .barrow .b > div { height: 100%; background: #338ced; border-radius: 0 4px 4px 0; }
+  .barrow .v { text-align: right; color: #cbd5e1; }
+
+  details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+  summary { cursor: pointer; color: var(--text2); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; }
+  .notes { color: var(--text2); line-height: 1.45; font-size: 11px; } .notes li { margin: 3px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+
+  #toolbar { position: fixed; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 5; }
+  .tb { display: flex; gap: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+  .tb button { border: none; background: transparent; padding: 5px 9px; border-radius: 6px; font-size: 11.5px; color: #cbd5e1; }
+  .tb button:hover { background: #1e293b; }
+  .tb button.on { background: #1d3a63; color: #fff; }
+  .tb .sep { width: 1px; background: var(--line2); margin: 3px 2px; }
+
+  #tempKey { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 10.5px; color: var(--text2); width: 210px; }
+  #tempKey .grad { height: 8px; border-radius: 4px; margin: 4px 0 2px; background: linear-gradient(90deg, #338ced, #8b94a3, #e76624); }
+  #tempKey .ticks { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+
+  #info { position: fixed; right: 12px; bottom: 12px; width: 270px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; font-size: 11.5px; z-index: 5; }
+  #info .title { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+  #info .kv { display: flex; justify-content: space-between; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  #info .kv span:first-child { color: var(--text2); }
+  #info .hint { color: var(--text3); font-size: 10.5px; margin-top: 6px; }
+
+  .lbl { font-size: 11px; text-align: center; color: #f8fafc; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,0.8); line-height: 1.15; white-space: nowrap; }
+  .lbl .n { font-weight: 600; font-size: 10.5px; color: #cbd5e1; }
+  .lbl .tt { font-weight: 800; font-size: 15px; }
+  .lbl .s { font-size: 9.5px; color: #e2e8f0; opacity: 0.85; }
+  .chip { font-size: 9.5px; padding: 1px 5px; border-radius: 8px; background: rgba(2,6,23,0.78); border: 1px solid #334155; color: #e5e7eb; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .chip.up { border-color: #8a4a1d; color: #fdba74; } .chip.down { border-color: #1d4f8a; color: #93c5fd; } .chip.x { border-color: #475569; color: #cbd5e1; }
+
+  #fallback { position: fixed; left: 380px; right: 300px; top: 45%; text-align: center; color: var(--text2); font-size: 13px; display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="labels"></div>
+<div id="fallback">3D view could not load (it needs an internet connection the first time to fetch three.js).<br>The simulation and all panel readouts still run.</div>
+
+<div id="ui">
+  <h1>Basement Gas Log → Level 1 Thermosiphon</h1>
+  <div class="sub">33,000 BTU/h vent-free log set · gravity supplies, ducted returns, open stairwell</div>
+
+  <div class="live" id="liveBox">
+    <div class="row" style="margin:0 0 4px"><label style="font-weight:650"><input type="checkbox" id="liveChk"> Live: real time + local weather</label><span class="pill" id="liveDot">off</span></div>
+    <div class="row" style="margin:3px 0"><input type="text" id="addr" spellcheck="false" style="flex:1" placeholder="Your home address (street, city, state ZIP)"><button id="addrBtn">Set</button></div>
+    <div id="liveStatus" class="livestat">Enter the home address, then turn on Live.</div>
+  </div>
+  <div class="row">
+    <span class="clock" id="clock">14:00</span>
+    <span class="pill" id="dayNight">Day · Day 1</span>
+    <span style="flex:1"></span>
+    <select id="speed" title="Simulation speed">
+      <option value="1">1× real time</option>
+      <option value="60">60× (1 min/s)</option>
+      <option value="300" selected>300× (5 min/s)</option>
+      <option value="900">900× (15 min/s)</option>
+      <option value="3600">3600× (1 h/s)</option>
+    </select>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="autoSched"> Night setback (74° day / 66° 22:00–06:00)<span id="synthNote">, synthetic outdoor swing</span></label>
+  </div>
+  <div class="row"><button id="pauseBtn" style="flex:1">❚❚ Pause</button><button id="resetBtn" style="flex:1">↺ Reset</button></div>
+
+  <div class="row"><span>Outdoor temperature</span><span><strong id="outVal">35</strong> °F</span></div>
+  <input type="range" id="outSlider" min="-10" max="85" value="35">
+  <div class="row"><span>Wind</span><span><input type="number" id="windIn" value="6" min="0" step="1" style="width:52px"> mph</span></div>
+  <div class="row"><span>Log set dial (±2 °F band)</span><span><strong id="tstatVal">74</strong> °F</span></div>
+  <input type="range" id="tstatSlider" min="55" max="85" value="74">
+
+  <div class="burner">
+    <div class="row" style="margin:0"><span>Gas log burner</span><span class="mode" id="heaterState">HIGH</span></div>
+    <div class="meter"><div id="fireBar"></div></div>
+    <div class="row" style="margin:4px 0 0"><span style="color:var(--text2)" id="heaterBtu">33,000 BTU/h</span><span style="color:var(--text2)" id="heaterSensor">sensing 64.0 °F</span></div>
+  </div>
+
+  <h3>Zones <span style="text-transform:none;letter-spacing:0;color:var(--text3)">(click to inspect)</span></h3>
+  <div id="zones"></div>
+
+  <h3>Last 24 h</h3>
+  <div class="chartwrap"><canvas id="chart"></canvas><div id="chartTip"></div></div>
+  <div class="legend" id="legend"></div>
+
+  <h3>Airflow between basement and Level 1</h3>
+  <table id="flowTable">
+    <thead><tr><th>Room</th><th>Supply ↑</th><th>Return ↓</th><th>Heat in</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div style="color:var(--text3);font-size:10px;margin-top:3px">CFM; heat in = BTU/h carried up from the basement (all openings)</div>
+
+  <h3>Returns, stairwell &amp; doors</h3>
+  <div class="row"><span>Cold-air returns (LR 30×10, beds 24×10)</span><select id="returnsOpen"><option value="1">Open</option><option value="0">Covered</option></select></div>
+  <div class="row"><span>Return construction</span><select id="returnType">
+    <option value="1.0">Duct drops to 1 ft above floor</option>
+    <option value="4.5">Short drop (3 ft)</option>
+    <option value="7.5">Floor grille only</option>
+  </select></div>
+  <div class="row"><span>Kitchen corner stairwell</span><select id="stairOpen"><option value="18">Open (18 ft²)</option><option value="0.3">Door closed</option></select></div>
+  <div class="row"><span>Kitchen ↔ Living door 2</span><select id="d_ktlv2"><option value="20">Open</option><option value="0.16">Closed (undercut)</option></select></div>
+  <div class="row"><span>Bed 1 door</span><select id="d_b1"><option value="20">Open</option><option value="0.16">Closed (undercut)</option></select></div>
+  <div class="row"><span>Bed 2 door</span><select id="d_b2"><option value="20">Open</option><option value="0.16">Closed (undercut)</option></select></div>
+  <div class="row"><span>Bath door</span><select id="d_bt"><option value="18">Open</option><option value="0.16">Closed (undercut)</option></select></div>
+  <div style="color:var(--text3);font-size:10px">Kitchen ↔ Living also has a fixed 24 ft² open passage.</div>
+
+  <h3>12″×8″ supply floor registers</h3>
+  <div id="vents" class="grid2"></div>
+
+  <h3>Heat balance (right now)</h3>
+  <div id="balance"></div>
+  <div class="row" style="margin-top:6px"><span>Gas used today</span><span id="gasToday">—</span></div>
+  <div class="row"><span>At current rate</span><span id="gasRate">—</span></div>
+  <div class="row"><span>Fuel &amp; price</span>
+    <span><select id="fuel"><option value="ng">Natural gas</option><option value="lp">Propane</option></select>
+    <input type="number" id="price" step="0.05" value="1.50" style="width:58px"> <span id="priceUnit">$/therm</span></span></div>
+
+  <details>
+    <summary>Building parameters (calibrate to your house)</summary>
+    <div class="row"><span>Burner max (BTU/h)</span><input type="number" data-p="maxBTU" step="500"></div>
+    <div class="row"><span>Pilot (BTU/h, assumed)</span><input type="number" data-p="pilotBTU" step="100"></div>
+    <div class="row"><span>Low-fire (fraction of max)</span><input type="number" data-p="minMod" step="0.05" min="0.2" max="1"></div>
+    <div class="row"><span>Level 1 wall R-value</span><input type="number" data-p="wallR" step="1"></div>
+    <div class="row"><span>Level 1 ceiling R-value</span><input type="number" data-p="ceilR" step="1"></div>
+    <div class="row"><span>Window U (BTU/h·ft²·°F)</span><input type="number" data-p="winU" step="0.05"></div>
+    <div class="row"><span>Basement wall R-value</span><input type="number" data-p="bsmtWallR" step="1"></div>
+    <div class="row"><span>Slab U to ground</span><input type="number" data-p="slabU" step="0.01"></div>
+    <div class="row"><span>Ground temperature (°F)</span><input type="number" data-p="groundF" step="1"></div>
+    <div class="row"><span>Air leakage multiplier</span><input type="number" data-p="leakMult" step="0.1"></div>
+    <div class="row"><span>Wind air change (ACH)</span><input type="number" data-p="baseACH" step="0.05"></div>
+    <div style="color:var(--text2);margin:8px 0 2px">Window area per room (ft²)</div>
+    <div id="winInputs" class="grid2"></div>
+  </details>
+
+  <details>
+    <summary>How the model works</summary>
+    <ul class="notes">
+      <li><b>Pressure network.</b> Each zone has a floor-level pressure. Every opening is an orifice whose flow depends on the pressure difference at its height, including the weight of the air column inside the opening (a return duct full of cool room air is heavier than the warm basement air beside it). The pressures are solved so mass balances in every zone, so air going up the supplies has to come back down the returns, stairwell or leaks.</li>
+      <li><b>Returns only work as a loop when they have a cold column.</b> A ducted drop gives the loop its driving height. With a bare floor grille, the supply and return look the same to the network and you only get weak two-way exchange.</li>
+      <li><b>Two-way exchange</b> through large openings: stairwell and registers (warm below cold) use Epstein's horizontal-opening correlation; doors use the standard neutral-plane formula. Exchange is reduced when a strong net flow passes through the same opening.</li>
+      <li><b>Stratification:</b> the basement ceiling runs warmer than its average (up to ≈ +6 °F at high fire), and that hot layer is what feeds the registers and stairwell.</li>
+      <li><b>Two-node rooms:</b> fast air plus slow structure (drywall, furniture; slab and block walls in the basement), so warm-up and cool-down take hours, not minutes.</li>
+      <li><b>Losses:</b> Level 1 walls, windows, ceiling to attic, and stack-driven infiltration (in at the basement rim, out at the Level 1 ceilings); basement walls and slab to ground.</li>
+      <li><b>Burner:</b> on below set −1 °F, modulates between low fire and high across the band, and drops to pilot above set +2 °F. The valve responds over about 45 s.</li>
+      <li>Physics steps in ≤5 s increments of simulated time, independent of screen refresh rate.</li>
+      <li><b>Live mode</b> locks the clock to real time in the home's time zone and drives outdoor temperature and wind from Open-Meteo (hourly forecast with the current reading spliced in, refreshed every 15 min). On start it replays the past 48 h of real weather so the structure begins at a realistic temperature. The address is looked up with OpenStreetMap from your browser and remembered on this computer. Wind scales the air-change rate (×wind/6 mph).</li>
+    </ul>
+  </details>
+</div>
+
+<div id="toolbar">
+  <div class="tb" id="viewBtns">
+    <button data-view="iso" class="on">Iso</button>
+    <button data-view="plan">Plan</button>
+    <button data-view="section">Section</button>
+    <button data-view="bsmt">Basement</button>
+    <button data-view="l1">Level 1</button>
+  </div>
+  <div class="tb" id="toggleBtns">
+    <button data-t="explode">Explode</button>
+    <button data-t="walls" class="on">Walls</button>
+    <button data-t="particles" class="on">Air</button>
+    <button data-t="flowLabels" class="on">Flow labels</button>
+    <button data-t="ground" class="on">Ground</button>
+    <button data-t="rotate">Orbit</button>
+  </div>
+  <div id="tempKey">Room &amp; air color = temperature
+    <div class="grad"></div>
+    <div class="ticks"><span>≤56 °F</span><span>68</span><span>≥80 °F</span></div>
+  </div>
+</div>
+
+<div id="info"></div>
+
+<!-- ============================ PHYSICS (no DOM) ============================ -->
+<script id="physics">
+(function (global) {
+  const FT = 0.3048, FT2 = 0.09290304, FT3 = 0.0283168, G = 9.81, CP = 1005, PATM = 101325, RAIR = 287.05;
+  const W2BTU = 3.412142;             // W -> BTU/h
+  const M3S2CFM = 2118.88;
+  const OUT = -1;
+  const F2C = f => (f - 32) * 5 / 9, C2F = c => c * 9 / 5 + 32;
+  const rho = Tc => PATM / (RAIR * (Tc + 273.15));
+  const val = x => (typeof x === "function" ? x() : x);
+
+  function defaultParams() {
+    return { maxBTU: 33000, pilotBTU: 1000, minMod: 0.5, wallR: 13, ceilR: 30, winU: 0.5, bsmtWallR: 10, slabU: 0.06,
+             groundF: 50, leakMult: 1.0, baseACH: 0.10, returnBottom: 1.0 };
+  }
+
+  // Geometry in feet. Basement floor at y=0 (7.5 ft tall); Level 1 floor at y=8 (8 ft tall).
+  function defaultZones() {
+    return [
+      { id: "bsmt", name: "Basement",  short: "Basement", level: 0, floor: 0, height: 7.5, area: 350, extWall: 180, win: 0,  x0: -10, x1: 10, z0: -8.75, z1: 8.75 },
+      { id: "kt",   name: "Kitchen",   short: "Kitchen",  level: 1, floor: 8, height: 8,   area: 85,  extWall: 140, win: 12, x0: -10, x1: -1, z0: -8.75, z1: -0.25 },
+      { id: "lv",   name: "Living",    short: "Living",   level: 1, floor: 8, height: 8,   area: 95,  extWall: 150, win: 24, x0: -10, x1: -1, z0: -0.25, z1: 8.75 },
+      { id: "b1",   name: "Bed 1",     short: "Bed 1",    level: 1, floor: 8, height: 8,   area: 70,  extWall: 130, win: 12, x0: -1,  x1: 10, z0: -8.75, z1: -1.75 },
+      { id: "b2",   name: "Bed 2",     short: "Bed 2",    level: 1, floor: 8, height: 8,   area: 65,  extWall: 125, win: 12, x0: -1,  x1: 10, z0: -1.75, z1: 4.75 },
+      { id: "bt",   name: "Bath",      short: "Bath",     level: 1, floor: 8, height: 8,   area: 35,  extWall: 80,  win: 4,  x0: -1,  x1: 10, z0: 4.75,  z1: 8.75 }
+    ];
+  }
+
+  // Register / grille / door positions (plan x,z in ft) — shared with the 3D view.
+  const LAYOUT = {
+    supply: { kt: [-4.5, -3.2], lv: [-4.5, 3.8], b1: [3.0, -5.0], b2: [3.0, 1.6], bt: [2.0, 6.9] },
+    ret:    { lv: [-8.6, 7.4, 2.5, 0.833], b1: [8.6, -7.6, 0.833, 2.0], b2: [8.6, 3.4, 0.833, 2.0] },   // x, z, sizeX, sizeZ (ft)
+    stair:  { x0: -9.75, x1: -6.75, z0: -8.5, z1: -2.5 },
+    doors:  { ktlv1: { axis: "z", at: -0.25, c: -7.4 }, ktlv2: { axis: "z", at: -0.25, c: -3.0 },
+              b1: { axis: "x", at: -1, c: -3.2 }, b2: { axis: "x", at: -1, c: 1.4 }, bt: { axis: "x", at: -1, c: 6.6 } }
+  };
+
+  function gauss(A, b) {
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      const d = M[c][c] || 1e-12;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / d; if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map((r, i) => r[n] / (r[i] || 1e-12));
+  }
+
+  class HousePhysics {
+    constructor() {
+      this.params = defaultParams();
+      this.zones = defaultZones();
+      this.ctl = { outF: 35, setF: 74, auto: false,
+        vents: { kt: 1, lv: 1, b1: 1, b2: 1, bt: 1 }, returnsOpen: 1, stairArea: 18,
+        doors: { ktlv2: 20, b1: 20, b2: 20, bt: 18 }, windMph: 6 };
+      this.clockRef = null;     // { epochMs, offsetSec } when tied to a real clock & time zone
+      this.outdoorFn = null;    // ms -> °F  (live weather)
+      this.windFn = null;       // ms -> mph
+      this.links = this.buildLinks();
+      this.reset();
+    }
+
+    reset() {
+      const n = this.zones.length;
+      this.t = 0;                              // sim seconds since 14:00 on day 1
+      this.T = this.zones.map((z, i) => F2C(i === 0 ? 64 : 60));
+      this.Tm = this.T.slice();
+      this.P = this.zones.map(z => -1.27 * G * z.floor * FT);
+      this.strat = new Array(n).fill(0.6);
+      this.fire = 1; this.on = true;
+      this.gasToday = 0; this.gasYesterday = null; this.day = 0;
+      this.dTdt = new Array(n).fill(0);
+      this.Tout = F2C(this.ctl.outF); this.rhoOut = rho(this.Tout);
+      this.stats = null;
+      this.solveNetwork();
+    }
+
+    absMs() { return this.clockRef ? this.clockRef.epochMs + this.t * 1000 : null; }
+    hour() {
+      if (!this.clockRef) return (14 + this.t / 3600) % 24;
+      const local = this.absMs() + this.clockRef.offsetSec * 1000;
+      return ((local / 3.6e6) % 24 + 24) % 24;
+    }
+    dayNum() {
+      if (!this.clockRef) return Math.floor((14 + this.t / 3600) / 24) + 1;
+      const off = this.clockRef.offsetSec * 1000;
+      return Math.floor((this.absMs() + off) / 8.64e7) - Math.floor((this.clockRef.epochMs + off) / 8.64e7) + 1;
+    }
+
+    buildLinks() {
+      const L = [], c = this.ctl, p = this.params, zi = id => this.zones.findIndex(z => z.id === id);
+      for (const id of Object.keys(LAYOUT.supply)) {
+        L.push({ kind: "supply", room: id, a: 0, b: zi(id), A: () => (12 * 8 / 144) * c.vents[id], ha: 7.5, hb: 8.0,
+                 duct: "aTop", exch: "horiz", Cx: 0.055 });
+      }
+      for (const id of Object.keys(LAYOUT.ret)) {
+        const area = id === "lv" ? 30 * 10 / 144 : 24 * 10 / 144;
+        L.push({ kind: "return", room: id, a: 0, b: zi(id), A: () => area * c.returnsOpen, ha: () => p.returnBottom, hb: 8.0,
+                 duct: "bFloor", exch: () => (p.returnBottom >= 7 ? "horiz" : null), Cx: 0.055 });
+      }
+      L.push({ kind: "stair", room: "kt", a: 0, b: zi("kt"), A: () => c.stairArea, ha: 7.5, hb: 8.0, duct: "aTop",
+               exch: () => (c.stairArea > 1 ? "horiz" : null), Cx: 0.10 });
+      const door = (key, a, b, area, H) => L.push({ kind: "door", key, a: zi(a), b: zi(b), A: area,
+        ha: () => 8 + (val(area) > 1 ? H / 2 : 0.05), hb: () => 8 + (val(area) > 1 ? H / 2 : 0.05),
+        duct: "aTop", exch: () => (val(area) > 1 ? "door" : null), H });
+      door("ktlv1", "kt", "lv", 24, 7.0);
+      door("ktlv2", "kt", "lv", () => c.doors.ktlv2, 6.67);
+      door("b1", "kt", "b1", () => c.doors.b1, 6.67);
+      door("b2", "lv", "b2", () => c.doors.b2, 6.67);
+      door("bt", "lv", "bt", () => c.doors.bt, 6.67);
+      // Envelope leaks (stack effect): basement rim joist, Level 1 low walls, Level 1 ceiling bypasses
+      L.push({ kind: "leak", a: 0, b: OUT, A: () => 0.20 * p.leakMult, ha: 7.0, hb: 7.0, duct: "aTop" });
+      const l1 = this.zones.filter(z => z.level === 1), wallSum = l1.reduce((s, z) => s + z.extWall, 0), areaSum = l1.reduce((s, z) => s + z.area, 0);
+      for (const z of l1) {
+        L.push({ kind: "leak", room: z.id, a: zi(z.id), b: OUT, A: () => 0.15 * z.extWall / wallSum * p.leakMult, ha: 9.0, hb: 9.0, duct: "aTop" });
+        L.push({ kind: "leakTop", room: z.id, a: zi(z.id), b: OUT, A: () => 0.20 * z.area / areaSum * p.leakMult, ha: 15.9, hb: 15.9, duct: "aTop" });
+      }
+      return L;
+    }
+
+    tAt(i, h) {
+      if (i === OUT) return this.Tout;
+      const z = this.zones[i], f = Math.max(0, Math.min(1, (h - z.floor) / z.height));
+      return this.T[i] + this.strat[i] * (2 * f - 1);
+    }
+    pAt(i, h) {
+      if (i === OUT) return -this.rhoOut * G * h * FT;
+      const z = this.zones[i], dz = h - z.floor;
+      return this.P[i] - rho(this.tAt(i, z.floor + dz / 2)) * G * dz * FT;
+    }
+    linkDP(l) {
+      const ha = val(l.ha), hb = val(l.hb);
+      const Td = l.duct === "bFloor" ? this.tAt(l.b, hb) : this.tAt(l.a, ha);
+      return this.pAt(l.a, ha) - rho(Td) * G * (hb - ha) * FT - this.pAt(l.b, hb);
+    }
+
+    solveNetwork() {
+      const n = this.zones.length, Cd = 0.6, d0 = 0.002;
+      for (let it = 0; it < 40; it++) {
+        const F = new Array(n).fill(0), J = Array.from({ length: n }, () => new Array(n).fill(0));
+        for (const l of this.links) {
+          const A = val(l.A) * FT2;
+          if (A <= 0) { l.m = 0; l.dP = 0; continue; }
+          const dP = this.linkDP(l);
+          const rUp = rho(dP >= 0 ? this.tAt(l.a, val(l.ha)) : this.tAt(l.b, val(l.hb)));
+          const k0 = Cd * A * Math.sqrt(2 * rUp), ad = Math.abs(dP);
+          let m, k;
+          if (ad < d0) { k = k0 * Math.sqrt(d0) / d0; m = k * dP; } else { m = Math.sign(dP) * k0 * Math.sqrt(ad); k = 0.5 * k0 / Math.sqrt(ad); }
+          l.m = m; l.dP = dP; l.rhoUp = rUp;
+          if (l.a !== OUT) { F[l.a] -= m; J[l.a][l.a] -= k; if (l.b !== OUT) J[l.a][l.b] += k; }
+          if (l.b !== OUT) { F[l.b] += m; J[l.b][l.b] -= k; if (l.a !== OUT) J[l.b][l.a] += k; }
+        }
+        let maxF = 0; for (const f of F) maxF = Math.max(maxF, Math.abs(f));
+        this.residual = maxF;
+        if (maxF < 1e-7) break;
+        const d = gauss(J, F.map(v => -v));
+        for (let i = 0; i < n; i++) this.P[i] += Math.max(-3, Math.min(3, d[i]));
+      }
+    }
+
+    derived() {
+      const p = this.params;
+      return this.zones.map((z, i) => {
+        const Am2 = z.area * FT2, V = z.area * z.height * FT3;
+        const Cair = rho(this.T[i]) * V * CP;
+        if (z.level === 0) {
+          return { Cair, Cm: 150e3 * Am2, hA: 5 * Am2 * 2.4, UAground: z.extWall * FT2 * 5.678 / p.bsmtWallR,
+                   UAslab: Am2 * p.slabU * 5.678, V };
+        }
+        const winA = Math.min(z.win, z.extWall * 0.6);
+        return { Cair, Cm: 60e3 * Am2, hA: 6 * Am2 * 3, V,
+                 UAwall: (z.extWall - winA) * FT2 * 5.678 / p.wallR, UAwin: winA * FT2 * p.winU * 5.678, UAceil: Am2 * 5.678 / p.ceilR };
+      });
+    }
+
+    step(dt) { let left = dt; while (left > 1e-9) { const h = Math.min(5, left); this._sub(h); left -= h; } }
+
+    _sub(dt) {
+      const p = this.params, c = this.ctl, n = this.zones.length;
+      this.t += dt;
+      const hour = this.hour();
+      if (this.outdoorFn) {
+        const ms = this.absMs();
+        c.outF = this.outdoorFn(ms);
+        if (this.windFn) c.windMph = this.windFn(ms);
+      } else if (c.auto) c.outF = Math.round(33.5 + 8.5 * Math.cos(2 * Math.PI * (hour - 13) / 24));
+      if (c.auto) c.setF = (hour >= 22 || hour < 6) ? 66 : 74;
+      this.Tout = F2C(c.outF); this.rhoOut = rho(this.Tout);
+      const Tg = F2C(p.groundF);
+
+      // Burner: on/off with hysteresis + proportional modulation between low fire and high
+      const tF = C2F(this.T[0]);
+      if (this.on && tF > c.setF + 2) this.on = false;
+      else if (!this.on && tF < c.setF - 1) this.on = true;
+      const target = this.on ? Math.max(p.minMod, Math.min(1, (c.setF + 2 - tF) / 2.5)) : 0;
+      this.fire += (target - this.fire) * Math.min(1, dt / 45);
+      if (!this.on && this.fire < 0.02) this.fire = 0;
+      const QhW = Math.max(p.pilotBTU, this.fire * p.maxBTU) / W2BTU;
+
+      // Stratification half-range (°C): hot ceiling layer in the basement grows with firing rate
+      this.strat[0] = 0.4 + 3.0 * this.fire;
+      for (let i = 1; i < n; i++) this.strat[i] = 0.6;
+
+      this.solveNetwork();
+      const D = this.derived();
+      const dE = new Array(n).fill(0);
+      const loss = { walls: 0, windows: 0, ceilings: 0, infil: 0, bsmtWalls: 0, slab: 0 };
+      const fromBsmt = new Array(n).fill(0);
+
+      for (const l of this.links) {
+        const A = val(l.A) * FT2; l.qB = 0; l.Qx = 0;
+        if (A <= 0) continue;
+        const ha = val(l.ha), hb = val(l.hb), m = l.m;
+        if (m > 0) {
+          const Ts = this.tAt(l.a, ha);
+          if (l.b !== OUT) { const q = m * CP * (Ts - this.T[l.b]); dE[l.b] += q; l.qB += q; }
+          else loss.infil += m * CP * (Ts - this.Tout);
+          if (l.a !== OUT) dE[l.a] -= m * CP * (Ts - this.T[l.a]);
+        } else if (m < 0) {
+          const mm = -m, Ts = this.tAt(l.b, hb);
+          if (l.a !== OUT) dE[l.a] += mm * CP * (Ts - this.T[l.a]);
+          if (l.b !== OUT) { const q = -mm * CP * (Ts - this.T[l.b]); dE[l.b] += q; l.qB += q; }
+        }
+        // two-way exchange (no net mass)
+        const ex = val(l.exch);
+        if (ex && l.b !== OUT) {
+          let Q = 0, Ta, Tb;
+          if (ex === "horiz") {
+            Ta = this.tAt(l.a, 7.5); Tb = this.tAt(l.b, l.b === OUT ? 0 : this.zones[l.b].floor);
+            const dT = Ta - Tb;
+            if (dT > 0) Q = l.Cx * A * Math.sqrt(G * Math.sqrt(A) * dT / (0.5 * (Ta + Tb) + 273.15));
+          } else {
+            Ta = this.T[l.a]; Tb = this.T[l.b];
+            const H = l.H * FT, W = A / H, dT = Math.abs(Ta - Tb);
+            Q = (0.6 / 3) * W * Math.pow(H, 1.5) * Math.sqrt(G * dT / (0.5 * (Ta + Tb) + 273.15));
+          }
+          Q = Math.max(0, Q - Math.abs(m) / 1.2);
+          const qx = 1.2 * Q * CP * (Ta - Tb);
+          dE[l.b] += qx; dE[l.a] -= qx; l.qB += qx; l.Qx = Q;
+        }
+        if (l.a === 0 && l.b > 0) fromBsmt[l.b] += l.qB;
+      }
+
+      // Envelope, wind air change, structure, heater
+      const Tm = this.Tm.slice();
+      for (let i = 0; i < n; i++) {
+        const z = this.zones[i], d = D[i], T = this.T[i];
+        const mx = p.baseACH * Math.max(0.25, c.windMph / 6) * d.V * rho(T) / 3600;
+        const qAch = mx * CP * (this.Tout - T); dE[i] += qAch; loss.infil -= qAch;
+        const qm = d.hA * (Tm[i] - T); dE[i] += qm;
+        let dTm = -qm;
+        if (z.level === 0) {
+          const qg = d.UAground * (Tg - T); dE[i] += qg; loss.bsmtWalls -= qg;
+          const qs = d.UAslab * (Tg - Tm[i]); dTm += qs; loss.slab -= qs;
+          dE[i] += QhW;
+        } else {
+          const qw = d.UAwall * (this.Tout - T), qn = d.UAwin * (this.Tout - T), qc = d.UAceil * (this.Tout - T);
+          dE[i] += qw + qn + qc; loss.walls -= qw; loss.windows -= qn; loss.ceilings -= qc;
+        }
+        this.dTdt[i] = dE[i] / d.Cair;
+        this.T[i] = T + this.dTdt[i] * dt;
+        this.Tm[i] = Tm[i] + dTm / d.Cm * dt;
+      }
+
+      const btu = QhW * W2BTU * dt / 3600;
+      const day = this.dayNum();
+      if (day !== this.day) { if (this.day) this.gasYesterday = this.gasToday; this.day = day; this.gasToday = 0; }
+      this.gasToday += btu;
+      this.stats = { QhW, loss, fromBsmt };
+    }
+
+    // Convenience readouts
+    flows() {
+      const out = {};
+      for (const z of this.zones) out[z.id] = { supply: 0, ret: 0, heat: this.stats ? this.stats.fromBsmt[this.zones.indexOf(z)] * W2BTU : 0 };
+      for (const l of this.links) {
+        const cfm = l.m / (l.rhoUp || 1.2) * M3S2CFM;
+        if (l.kind === "supply") out[l.room].supply += cfm;
+        if (l.kind === "return") out[l.room].ret += -cfm;
+      }
+      return out;
+    }
+    cfm(l) { return (l.m || 0) / (l.rhoUp || 1.2) * M3S2CFM; }
+    xcfm(l) { return (l.Qx || 0) * M3S2CFM; }
+    tempF(i) { return C2F(this.T[i]); }
+    tempAtF(i, h) { return C2F(this.tAt(i, h)); }
+  }
+
+  global.HousePhysics = HousePhysics;
+  global.HouseUtil = { F2C, C2F, W2BTU, M3S2CFM, LAYOUT, OUT };
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+
+<!-- ============================ APP / PANEL ============================ -->
+<script>
+(function () {
+  const sim = new HousePhysics();
+  window.sim = sim;
+  const { C2F, W2BTU } = HouseUtil;
+  const $ = id => document.getElementById(id);
+  const SERIES = { bsmt: "#e76624", kt: "#338ced", lv: "#00a888", b1: "#d28e05", b2: "#e24d8b", bt: "#0aac23" };
+  window.SERIES = SERIES;
+
+  // Diverging temperature color: cold blue ↔ neutral gray (68 °F) ↔ warm orange
+  function tempRGB(F) {
+    const t = Math.max(-1, Math.min(1, (F - 68) / 12)), mid = [139, 148, 163], cold = [51, 140, 237], warm = [231, 102, 36];
+    const a = t < 0 ? cold : warm, k = Math.abs(t);
+    return mid.map((m, i) => Math.round(m + (a[i] - m) * k));
+  }
+  window.tempRGB = tempRGB;
+  window.tempHex = F => "#" + tempRGB(F).map(v => v.toString(16).padStart(2, "0")).join("");
+
+  const fmt = (v, d = 0) => v.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  let selected = null;
+  window.selectZone = id => { selected = selected === id ? null : id; document.querySelectorAll(".zone").forEach(el => el.classList.toggle("sel", el.dataset.id === selected)); window.view3d && view3d.select(selected); };
+
+  // ---------- Build panel ----------
+  const zonesDiv = $("zones"), tbody = document.querySelector("#flowTable tbody");
+  sim.zones.forEach(z => {
+    const el = document.createElement("div");
+    el.className = "zone"; el.dataset.id = z.id;
+    el.innerHTML = `<span class="dot" style="background:${SERIES[z.id]}"></span><span>${z.name}</span><span class="t" id="t_${z.id}">—</span><span class="trend" id="tr_${z.id}"></span>`;
+    el.onclick = () => selectZone(z.id);
+    zonesDiv.appendChild(el);
+    if (z.level === 1) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${z.name}</td><td class="up" id="fs_${z.id}"></td><td class="down" id="fr_${z.id}"></td><td id="fh_${z.id}"></td>`;
+      tbody.appendChild(tr);
+    }
+  });
+  const trS = document.createElement("tr");
+  trS.innerHTML = `<td colspan="2" style="color:var(--text2)">Stairwell net / two-way</td><td colspan="2" id="fStair"></td>`;
+  tbody.appendChild(trS);
+
+  const lg = $("legend");
+  sim.zones.forEach(z => { lg.insertAdjacentHTML("beforeend", `<span><i style="background:${SERIES[z.id]}"></i>${z.short}</span>`); });
+  lg.insertAdjacentHTML("beforeend", `<span><i style="background:repeating-linear-gradient(90deg,#9ca3af 0 3px,transparent 3px 5px)"></i>Outdoor</span><span><i style="background:#64748b;height:6px"></i>Burner</span>`);
+
+  const ventsDiv = $("vents");
+  sim.zones.filter(z => z.level === 1).forEach(z => {
+    const w = document.createElement("div"); w.className = "row"; w.style.margin = "2px 0";
+    w.innerHTML = `<span>${z.name}</span><select><option value="1">Open</option><option value="0.5">Half</option><option value="0">Closed</option></select>`;
+    w.querySelector("select").onchange = e => { sim.ctl.vents[z.id] = parseFloat(e.target.value); changed(); };
+    ventsDiv.appendChild(w);
+  });
+  const winDiv = $("winInputs");
+  sim.zones.filter(z => z.level === 1).forEach(z => {
+    const w = document.createElement("div"); w.className = "row"; w.style.margin = "2px 0";
+    w.innerHTML = `<span>${z.name}</span><input type="number" step="1" min="0" value="${z.win}">`;
+    w.querySelector("input").onchange = e => { z.win = Math.max(0, parseFloat(e.target.value) || 0); };
+    winDiv.appendChild(w);
+  });
+  document.querySelectorAll("[data-p]").forEach(inp => {
+    inp.value = sim.params[inp.dataset.p];
+    inp.onchange = () => { const v = parseFloat(inp.value); if (isFinite(v)) sim.params[inp.dataset.p] = v; };
+  });
+
+  function changed() { window.view3d && view3d.rebuild(); }
+  $("returnsOpen").onchange = e => { sim.ctl.returnsOpen = parseFloat(e.target.value); changed(); };
+  $("returnType").onchange = e => { sim.params.returnBottom = parseFloat(e.target.value); changed(); };
+  $("stairOpen").onchange = e => { sim.ctl.stairArea = parseFloat(e.target.value); changed(); };
+  ["ktlv2", "b1", "b2", "bt"].forEach(k => $("d_" + k).onchange = e => { sim.ctl.doors[k] = parseFloat(e.target.value); changed(); });
+
+  const outSlider = $("outSlider"), tstatSlider = $("tstatSlider");
+  outSlider.oninput = () => { $("autoSched").checked = false; sim.ctl.auto = false; sim.ctl.outF = +outSlider.value; };
+  tstatSlider.oninput = () => { $("autoSched").checked = false; sim.ctl.auto = false; sim.ctl.setF = +tstatSlider.value; };
+  $("autoSched").onchange = e => { sim.ctl.auto = e.target.checked; };
+  $("windIn").onchange = e => { sim.ctl.windMph = Math.max(0, parseFloat(e.target.value) || 0); };
+
+  let paused = false, speed = 300;
+  $("speed").onchange = e => { speed = parseFloat(e.target.value); };
+  $("pauseBtn").onclick = () => { paused = !paused; $("pauseBtn").textContent = paused ? "▶ Run" : "❚❚ Pause"; };
+  $("resetBtn").onclick = () => { if (live.on) startLive(true); else { sim.reset(); hist.length = 0; lastSample = -1e9; } };
+
+  // ---------- Live mode: real clock + Open-Meteo weather at the home address ----------
+  const HOME_DEFAULT = "";   // type your address in the panel; it is remembered on this computer only
+  const FALLBACK = { lat: 42.3314, lon: -83.0458, label: "Detroit, MI (city center — approximate)" };
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+                  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  const live = { on: false, loc: store.get("cv3d.loc"), series: null, wind: null, timer: null, lastFetch: 0, obs: null, tz: "" };
+  $("addr").value = (live.loc && live.loc.query) || HOME_DEFAULT;
+  const setStatus = (html) => { $("liveStatus").innerHTML = html; };
+  function interp(arr, ms) {
+    if (!arr || !arr.length) return NaN;
+    if (ms <= arr[0][0]) return arr[0][1];
+    for (let k = 1; k < arr.length; k++) if (ms <= arr[k][0]) { const [t0, v0] = arr[k - 1], [t1, v1] = arr[k]; return v0 + (v1 - v0) * (ms - t0) / (t1 - t0); }
+    return arr[arr.length - 1][1];
+  }
+  async function getJSON(url) { const r = await fetch(url, { headers: { "Accept": "application/json" } }); if (!r.ok) throw new Error(r.status + " " + url.split("?")[0]); return r.json(); }
+  async function geocode(q) {
+    // 1) full street address via OpenStreetMap Nominatim, 2) city/ZIP via Open-Meteo, 3) Detroit fallback
+    try {
+      const j = await getJSON("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=" + encodeURIComponent(q));
+      if (j && j[0]) return { lat: +j[0].lat, lon: +j[0].lon, label: j[0].display_name.split(",").slice(0, 3).join(",").trim(), query: q, exact: true };
+    } catch (e) { console.warn("Nominatim failed", e); }
+    try {
+      const zip = (q.match(/\b\d{5}\b/) || [])[0], city = zip || q.split(",").slice(-2, -1)[0] || q;
+      const j = await getJSON("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&countryCode=US&name=" + encodeURIComponent(city.trim()));
+      if (j.results && j.results[0]) { const r = j.results[0]; return { lat: r.latitude, lon: r.longitude, label: r.name + ", " + (r.admin1 || "") + " (approximate)", query: q, exact: false }; }
+    } catch (e) { console.warn("Open-Meteo geocoding failed", e); }
+    return { ...FALLBACK, query: q, exact: false };
+  }
+  async function fetchWeather(loc) {
+    const u = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat.toFixed(4) + "&longitude=" + loc.lon.toFixed(4) +
+      "&current=temperature_2m,wind_speed_10m&hourly=temperature_2m,wind_speed_10m&temperature_unit=fahrenheit&wind_speed_unit=mph" +
+      "&timezone=auto&timeformat=unixtime&past_days=2&forecast_days=2";
+    const d = await getJSON(u);
+    const T = d.hourly.time.map((t, i) => [t * 1000, d.hourly.temperature_2m[i]]).filter(p => p[1] != null);
+    const W = d.hourly.time.map((t, i) => [t * 1000, d.hourly.wind_speed_10m[i]]).filter(p => p[1] != null);
+    if (d.current && d.current.temperature_2m != null) {
+      const cm = d.current.time * 1000;
+      // splice the current observation into the hourly series so "now" matches the station reading
+      const ins = (arr, v) => { const k = arr.findIndex(p => p[0] > cm); const e = [cm, v]; if (k < 0) arr.push(e); else arr.splice(k, 0, e); };
+      ins(T, d.current.temperature_2m); if (d.current.wind_speed_10m != null) ins(W, d.current.wind_speed_10m);
+    }
+    live.series = T; live.wind = W; live.lastFetch = Date.now();
+    live.obs = d.current ? { F: d.current.temperature_2m, wind: d.current.wind_speed_10m, ms: d.current.time * 1000 } : null;
+    live.tz = d.timezone_abbreviation || d.timezone || "";
+    return d.utc_offset_seconds || 0;
+  }
+  function setLiveUI(on) {
+    live.on = on;
+    $("liveChk").checked = on;
+    $("liveDot").textContent = on ? "LIVE" : "off"; $("liveDot").classList.toggle("on", on);
+    ["speed", "outSlider", "windIn", "pauseBtn"].forEach(id => $(id).disabled = on);
+    $("synthNote").style.display = on ? "none" : "";
+    if (on) { speed = 1; paused = false; $("pauseBtn").textContent = "❚❚ Pause"; }
+    else { sim.outdoorFn = null; sim.windFn = null; speed = parseFloat($("speed").value); clearInterval(live.timer); }
+  }
+  let warming = false;
+  async function startLive(forceGeocode) {
+    try {
+      const q = $("addr").value.trim() || HOME_DEFAULT;
+      if (!q) { setLiveUI(false); setStatus("Type your home address above, then press Set."); $("addr").focus(); return; }
+      if (forceGeocode === "geo" || !live.loc || live.loc.query !== q) {
+        setStatus("Finding address…");
+        live.loc = await geocode(q); store.set("cv3d.loc", live.loc);
+      }
+      setStatus("Fetching weather for " + live.loc.label + "…");
+      const offset = await fetchWeather(live.loc);
+      // Warm up: replay the last 48 h of real weather so walls, slab and air start in a realistic state
+      warming = true; setStatus("Warming up the house on the last 48 h of real weather…");
+      await new Promise(r => setTimeout(r, 20));
+      const now = Date.now();
+      sim.clockRef = { epochMs: now - 48 * 3600e3, offsetSec: offset };
+      sim.outdoorFn = ms => interp(live.series, ms);
+      sim.windFn = ms => interp(live.wind, ms);
+      sim.reset(); hist.length = 0; lastSample = -1e9;
+      advance((Date.now() - sim.clockRef.epochMs) / 1000);
+      warming = false;
+      setLiveUI(true); store.set("cv3d.live", true);
+      clearInterval(live.timer);
+      live.timer = setInterval(async () => { try { await fetchWeather(live.loc); } catch (e) { console.warn(e); } }, 15 * 60 * 1000);
+      liveStatusLine();
+    } catch (e) {
+      warming = false; setLiveUI(false); store.set("cv3d.live", false);
+      setStatus(`<span style="color:#fca5a5">Couldn't reach the weather service (${e.message}).</span> The model keeps running on the manual sliders.`);
+    }
+  }
+  function liveStatusLine() {
+    if (!live.on || !live.loc) return;
+    const o = live.obs, age = o ? Math.round((Date.now() - o.ms) / 60000) : null;
+    const t = new Date(live.lastFetch).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    setStatus(`📍 ${live.loc.label}${live.loc.exact ? "" : ""}<br>` +
+      (o ? `Now: <b>${o.F.toFixed(1)} °F</b>, wind ${Math.round(o.wind)} mph (reading ${age} min old)` : "") +
+      `<br>Updated ${t} · refreshes every 15 min · Open-Meteo`);
+  }
+  $("liveChk").onchange = e => { if (e.target.checked) startLive(false); else { setLiveUI(false); store.set("cv3d.live", false); setStatus("Live off — manual sliders. Turn on to resync."); } };
+  $("addrBtn").onclick = () => { live.loc = null; startLive("geo"); };
+  $("addr").onkeydown = e => { if (e.key === "Enter") $("addrBtn").click(); };
+  window.addEventListener("load", () => { if (live.loc && store.get("cv3d.live") !== false) startLive(false); });
+
+  const fuelPrice = { ng: 1.50, lp: 2.80 };
+  $("fuel").onchange = e => { $("price").value = fuelPrice[e.target.value].toFixed(2); $("priceUnit").textContent = e.target.value === "ng" ? "$/therm" : "$/gal"; };
+  $("price").onchange = e => { fuelPrice[$("fuel").value] = parseFloat(e.target.value) || 0; };
+  function cost(btu) { const f = $("fuel").value; return f === "ng" ? btu / 100000 * fuelPrice.ng : btu / 91500 * fuelPrice.lp; }
+  function fuelQty(btu) { return $("fuel").value === "ng" ? fmt(btu / 100000, 2) + " therm" : fmt(btu / 91500, 2) + " gal"; }
+
+  // ---------- History & chart ----------
+  const hist = []; let lastSample = -1e9;
+  function sample() {
+    if (sim.t - lastSample < 120) return;
+    lastSample = sim.t;
+    hist.push({ t: sim.t, h: sim.hour(), T: sim.zones.map((z, i) => sim.tempF(i)), out: sim.ctl.outF, fire: sim.on ? Math.max(sim.fire, 0.05) : 0 });
+    while (hist.length && sim.t - hist[0].t > 24 * 3600) hist.shift();
+  }
+  const chart = $("chart"), cctx = chart.getContext("2d");
+  let hoverX = null;
+  chart.onmousemove = e => { const r = chart.getBoundingClientRect(); hoverX = e.clientX - r.left; };
+  chart.onmouseleave = () => { hoverX = null; $("chartTip").style.display = "none"; };
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1, W = chart.clientWidth, H = chart.clientHeight;
+    if (chart.width !== W * dpr) { chart.width = W * dpr; chart.height = H * dpr; }
+    cctx.setTransform(dpr, 0, 0, dpr, 0, 0); cctx.clearRect(0, 0, W, H);
+    const L = 30, R = 6, T = 6, B = 26, pw = W - L - R, ph = H - T - B;
+    const t1 = sim.t, t0 = t1 - 24 * 3600;
+    let lo = 1e9, hi = -1e9;
+    hist.forEach(s => { s.T.forEach(v => { lo = Math.min(lo, v); hi = Math.max(hi, v); }); lo = Math.min(lo, s.out); hi = Math.max(hi, s.out); });
+    if (!hist.length) { lo = 30; hi = 80; }
+    lo = Math.floor((lo - 2) / 10) * 10; hi = Math.ceil((hi + 2) / 10) * 10;
+    const X = t => L + (t - t0) / (t1 - t0) * pw, Y = v => T + (1 - (v - lo) / (hi - lo)) * ph;
+    cctx.font = "10px system-ui, sans-serif"; cctx.fillStyle = "#9c9c9c"; cctx.textAlign = "right"; cctx.textBaseline = "middle";
+    cctx.strokeStyle = "rgba(148,163,184,0.12)"; cctx.lineWidth = 1;
+    for (let v = lo; v <= hi; v += 10) { const y = Math.round(Y(v)) + 0.5; cctx.beginPath(); cctx.moveTo(L, y); cctx.lineTo(L + pw, y); cctx.stroke(); cctx.fillText(v + "°", L - 4, y); }
+    // time ticks every 6 sim hours on the clock
+    cctx.textAlign = "center"; cctx.textBaseline = "top";
+    const hNow = sim.hour();
+    for (let k = 0; k <= 24; k++) {
+      const tt = t1 - k * 3600, hh = ((hNow - k) % 24 + 24) % 24;
+      if (Math.abs(hh - Math.round(hh)) < 1e-6 || true) {
+        const hr = Math.floor(hh + 1e-9), off = (hh - hr) * 3600, tTick = tt - off;
+        if (hr % 6 === 0 && tTick >= t0) cctx.fillText(String(hr).padStart(2, "0") + ":00", X(tTick), T + ph + 12);
+      }
+    }
+    // burner band
+    const bandY = T + ph + 2;
+    hist.forEach((s, i) => { if (i === 0) return; const p0 = hist[i - 1]; cctx.fillStyle = `rgba(100,116,139,${0.15 + 0.85 * s.fire})`; if (s.fire > 0) cctx.fillRect(X(p0.t), bandY, Math.max(1, X(s.t) - X(p0.t)), 6); });
+    // outdoor dashed
+    cctx.save(); cctx.beginPath(); cctx.rect(L, T, pw, ph); cctx.clip();
+    cctx.setLineDash([3, 3]); cctx.strokeStyle = "#9ca3af"; cctx.lineWidth = 1.5; cctx.beginPath();
+    hist.forEach((s, i) => i ? cctx.lineTo(X(s.t), Y(s.out)) : cctx.moveTo(X(s.t), Y(s.out))); cctx.stroke(); cctx.setLineDash([]);
+    sim.zones.forEach((z, zi) => {
+      cctx.strokeStyle = SERIES[z.id]; cctx.lineWidth = zi === 0 || z.id === selected ? 2.4 : 2; cctx.lineJoin = "round"; cctx.beginPath();
+      hist.forEach((s, i) => i ? cctx.lineTo(X(s.t), Y(s.T[zi])) : cctx.moveTo(X(s.t), Y(s.T[zi]))); cctx.stroke();
+    });
+    cctx.restore();
+    // hover
+    const tip = $("chartTip");
+    if (hoverX !== null && hist.length > 1 && hoverX >= L && hoverX <= L + pw) {
+      const tq = t0 + (hoverX - L) / pw * (t1 - t0);
+      let best = hist[0]; for (const s of hist) if (Math.abs(s.t - tq) < Math.abs(best.t - tq)) best = s;
+      const x = Math.round(X(best.t)) + 0.5;
+      cctx.strokeStyle = "rgba(226,232,240,0.5)"; cctx.lineWidth = 1; cctx.beginPath(); cctx.moveTo(x, T); cctx.lineTo(x, T + ph); cctx.stroke();
+      sim.zones.forEach((z, zi) => { cctx.fillStyle = SERIES[z.id]; cctx.strokeStyle = "#0f172a"; cctx.lineWidth = 2; cctx.beginPath(); cctx.arc(x, Y(best.T[zi]), 4, 0, 7); cctx.fill(); cctx.stroke(); });
+      const hh = Math.floor(best.h), mm = Math.floor((best.h - hh) * 60);
+      tip.innerHTML = `<b>${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}</b> · outdoor ${Math.round(best.out)}°F · burner ${best.fire > 0 ? Math.round(best.fire * 100) + "%" : "pilot"}<br>` +
+        sim.zones.map((z, zi) => `<span style="color:${SERIES[z.id]}">●</span> ${z.short} ${best.T[zi].toFixed(1)}°F`).join("<br>");
+      tip.style.display = "block";
+      const tw = tip.offsetWidth; tip.style.left = Math.min(W - tw, Math.max(0, x + 10 - (x > W / 2 ? tw + 20 : 0))) + "px"; tip.style.top = "4px";
+    } else tip.style.display = "none";
+  }
+
+  // ---------- Panel refresh ----------
+  function refreshPanel() {
+    const h = sim.hour(), hh = Math.floor(h), mm = Math.floor((h - hh) * 60), night = h >= 22 || h < 6;
+    $("clock").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+    $("dayNight").textContent = live.on ? (night ? "Night" : "Day") + " · " + (live.tz || "local") : (night ? "Night" : "Day") + " · Day " + sim.dayNum();
+    if (sim.ctl.auto || sim.outdoorFn) { outSlider.value = Math.round(sim.ctl.outF); tstatSlider.value = sim.ctl.setF; }
+    $("outVal").textContent = sim.outdoorFn ? sim.ctl.outF.toFixed(1) : sim.ctl.outF; $("tstatVal").textContent = sim.ctl.setF;
+    if (sim.outdoorFn) $("windIn").value = Math.round(sim.ctl.windMph);
+    const st = sim.stats; if (!st) return;
+    const btuh = st.QhW * W2BTU, pct = Math.round(sim.fire * 100);
+    const hs = $("heaterState");
+    if (!sim.on && sim.fire < 0.02) { hs.textContent = "PILOT ONLY"; hs.style.color = "#9ca3af"; }
+    else if (sim.fire > 0.97) { hs.textContent = "HIGH FIRE"; hs.style.color = "#fbbf24"; }
+    else if (!sim.on) { hs.textContent = "SHUTTING DOWN"; hs.style.color = "#9ca3af"; }
+    else { hs.textContent = "MODULATING " + pct + "%"; hs.style.color = "#fdba74"; }
+    $("fireBar").style.width = pct + "%";
+    $("heaterBtu").textContent = fmt(Math.round(btuh / 100) * 100) + " BTU/h";
+    $("heaterSensor").textContent = "sensing " + sim.tempF(0).toFixed(1) + " °F";
+
+    sim.zones.forEach((z, i) => {
+      const F = sim.tempF(i);
+      const t = $("t_" + z.id); t.textContent = F.toFixed(1) + "°"; t.style.color = tempHex(F);
+      let r = 0;
+      if (hist.length > 1) { const ref = hist.find(s => sim.t - s.t <= 1800) || hist[0]; const dtH = (sim.t - ref.t) / 3600; if (dtH > 0.05) r = (F - ref.T[i]) / dtH; }
+      $("tr_" + z.id).textContent = (Math.abs(r) < 0.05 ? "steady" : (r > 0 ? "▲ " : "▼ ") + Math.abs(r).toFixed(1) + "°/h");
+    });
+    const fl = sim.flows();
+    sim.zones.filter(z => z.level === 1).forEach(z => {
+      const f = fl[z.id];
+      $("fs_" + z.id).textContent = f.supply > 0.5 ? fmt(f.supply) : (f.supply < -0.5 ? "↓" + fmt(-f.supply) : "–");
+      const hasRet = z.id in HouseUtil.LAYOUT.ret;
+      $("fr_" + z.id).textContent = !hasRet ? "" : (sim.ctl.returnsOpen ? (f.ret > 0.5 ? fmt(f.ret) : (f.ret < -0.5 ? "↑" + fmt(-f.ret) : "–")) : "covered");
+      $("fh_" + z.id).textContent = fmt(Math.round(f.heat / 10) * 10);
+    });
+    const stair = sim.links.find(l => l.kind === "stair");
+    $("fStair").textContent = sim.ctl.stairArea > 1 ? `${sim.cfm(stair) >= 0 ? "↑" : "↓"}${fmt(Math.abs(sim.cfm(stair)))} / ⇅${fmt(sim.xcfm(stair))} CFM` : "door closed";
+
+    // Heat balance bars (single hue: magnitude)
+    const Lz = st.loss, items = [["Burner output", st.QhW], ["L1 walls", Lz.walls], ["L1 windows", Lz.windows], ["L1 ceilings", Lz.ceilings],
+      ["Air leakage", Lz.infil], ["Bsmt walls→ground", Lz.bsmtWalls], ["Slab→ground", Lz.slab]];
+    const storage = st.QhW - (Lz.walls + Lz.windows + Lz.ceilings + Lz.infil + Lz.bsmtWalls + Lz.slab);
+    items.push([storage >= 0 ? "Warming house" : "House cooling", Math.abs(storage)]);
+    const mx = Math.max(...items.map(i => Math.abs(i[1])), 1);
+    $("balance").innerHTML = items.map(([k, v], i) => `<div class="barrow"><span style="color:${i === 0 ? "#fdba74" : "#cbd5e1"}">${k}</span><div class="b"><div style="width:${Math.max(0, v) / mx * 100}%;${i === 0 ? "background:#e76624" : ""}"></div></div><span class="v">${fmt(Math.round(v * W2BTU / 10) * 10)}</span></div>`).join("") +
+      `<div style="color:var(--text3);font-size:10px">BTU/h</div>`;
+    $("gasToday").textContent = fuelQty(sim.gasToday) + " · $" + cost(sim.gasToday).toFixed(2);
+    $("gasRate").textContent = fuelQty(btuh * 24) + "/day · $" + cost(btuh * 24).toFixed(2) + "/day";
+
+    renderInfo(fl);
+  }
+
+  function renderInfo(fl) {
+    const info = $("info");
+    if (!selected) {
+      info.innerHTML = `<div class="title">Navigate</div><div class="kv"><span>Rotate</span><span>left-drag</span></div><div class="kv"><span>Pan</span><span>right-drag / shift-drag</span></div><div class="kv"><span>Zoom</span><span>scroll</span></div><div class="hint">Click a room (in 3D or the list) for its heat budget. Orange air = warm, blue = cool; particle density follows the computed airflow.</div>`;
+      return;
+    }
+    const i = sim.zones.findIndex(z => z.id === selected), z = sim.zones[i], D = sim.derived()[i];
+    const F = sim.tempF(i), Fm = C2F(sim.Tm[i]), Fout = sim.ctl.outF;
+    let rows = `<div class="kv"><span>Air temperature</span><span style="color:${tempHex(F)};font-weight:700">${F.toFixed(1)} °F</span></div>` +
+      `<div class="kv"><span>Floor → ceiling</span><span>${sim.tempAtF(i, z.floor).toFixed(1)} → ${sim.tempAtF(i, z.floor + z.height).toFixed(1)} °F</span></div>` +
+      `<div class="kv"><span>Structure (walls, furniture)</span><span>${Fm.toFixed(1)} °F</span></div>`;
+    if (z.level === 1) {
+      const f = fl[z.id], UA = D.UAwall + D.UAwin + D.UAceil, envBtu = UA * (sim.T[i] - sim.Tout) * W2BTU;
+      rows += `<div class="kv"><span>Heat from basement</span><span>${fmt(Math.round(f.heat / 10) * 10)} BTU/h</span></div>` +
+        `<div class="kv"><span>Walls + windows + ceiling loss</span><span>${fmt(Math.round(envBtu / 10) * 10)} BTU/h</span></div>` +
+        `<div class="kv"><span>Supply register</span><span>${fmt(f.supply)} CFM</span></div>` +
+        (z.id in HouseUtil.LAYOUT.ret ? `<div class="kv"><span>Return</span><span>${sim.ctl.returnsOpen ? fmt(f.ret) + " CFM" : "covered"}</span></div>` : "");
+      const doorLinks = sim.links.filter(l => l.kind === "door" && (sim.zones[l.a].id === z.id || sim.zones[l.b].id === z.id));
+      const dq = doorLinks.reduce((s, l) => s + (sim.zones[l.b].id === z.id ? l.qB : -l.qB), 0) * W2BTU;
+      rows += `<div class="kv"><span>Net via doors</span><span>${dq >= 0 ? "+" : ""}${fmt(Math.round(dq / 10) * 10)} BTU/h</span></div>`;
+    } else {
+      rows += `<div class="kv"><span>Burner</span><span>${fmt(Math.round(sim.stats.QhW * W2BTU / 100) * 100)} BTU/h</span></div>` +
+        `<div class="kv"><span>Hot ceiling layer</span><span>+${(sim.strat[0] * 1.8).toFixed(1)} °F over average</span></div>` +
+        `<div class="kv"><span>To ground (walls + slab)</span><span>${fmt(Math.round((sim.stats.loss.bsmtWalls + sim.stats.loss.slab) * W2BTU / 10) * 10)} BTU/h</span></div>` +
+        `<div class="kv"><span>Sent up to Level 1</span><span>${fmt(Math.round(sim.stats.fromBsmt.reduce((a, b) => a + b, 0) * W2BTU / 10) * 10)} BTU/h</span></div>`;
+    }
+    info.innerHTML = `<div class="title" style="color:${SERIES[z.id]}">● ${z.name}</div>${rows}<div class="hint">Click again to deselect.</div>`;
+  }
+
+  // ---------- Main loop ----------
+  function advance(dt) { while (dt > 1e-9) { const h = Math.min(120, dt); sim.step(h); sample(); dt -= h; } }
+  let last = performance.now(), panelAcc = 1, chartAcc = 1, statAcc = 0;
+  function loop(now) {
+    const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+    if (warming) { /* busy */ }
+    else if (live.on) {
+      // locked to the wall clock: also catches up after the tab sleeps (capped at 48 h)
+      const lag = (Date.now() - sim.clockRef.epochMs) / 1000 - sim.t;
+      if (lag > 0) advance(Math.min(lag, 48 * 3600));
+      statAcc += dtReal; if (statAcc > 30) { statAcc = 0; liveStatusLine(); }
+    } else if (!paused) advance(dtReal * speed);
+    panelAcc += dtReal; chartAcc += dtReal;
+    if (panelAcc > 0.15) { panelAcc = 0; refreshPanel(); }
+    if (chartAcc > 0.25) { chartAcc = 0; drawChart(); }
+    if (window.view3d) view3d.frame(dtReal, paused);
+    requestAnimationFrame(loop);
+  }
+  sim.step(1); sample(); refreshPanel();
+  requestAnimationFrame(loop);
+  setTimeout(() => { if (!window.view3d) $("fallback").style.display = "block"; }, 6000);
+})();
+</script>
+
+<!-- ============================ 3D VIEW ============================ -->
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+
+const sim = window.sim, { LAYOUT } = HouseUtil;
+const host = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+host.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer({ element: document.getElementById("labels") });
+labelRenderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 600);
+camera.position.set(40, 30, 42);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 7, 0);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 12; controls.maxDistance = 140;
+controls.maxPolarAngle = Math.PI * 0.495 + 0.3;
+controls.autoRotateSpeed = 0.6;
+controls.update();
+
+// The panel covers the left side: shift the rendered view so the house sits in the open area.
+function applyViewOffset() {
+  const panel = 340 + 24, w = innerWidth, h = innerHeight;
+  const shift = w > 900 ? panel / 2 - 60 : 0;
+  camera.setViewOffset(w, h, -shift, 0, w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+applyViewOffset();
+
+scene.add(new THREE.HemisphereLight(0xbcd2ff, 0x2a2118, 1.3));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(30, 60, 25); scene.add(sun);
+const fill = new THREE.DirectionalLight(0x9fb6ff, 0.5); fill.position.set(-40, 20, -30); scene.add(fill);
+
+const bsmtGroup = new THREE.Group(), l1Group = new THREE.Group(), fxGroup = new THREE.Group();
+scene.add(bsmtGroup, l1Group, fxGroup);
+
+const state = { explode: false, walls: true, particles: true, flowLabels: true, ground: true, rotate: false, level: "all", E: 0 };
+
+// ---------- Ground at grade (basement is mostly below grade) ----------
+const GRADE = 6.0;
+const groundShape = new THREE.Shape(); groundShape.moveTo(-70, -70); groundShape.lineTo(70, -70); groundShape.lineTo(70, 70); groundShape.lineTo(-70, 70);
+const hole = new THREE.Path(); hole.moveTo(-10.4, -9.15); hole.lineTo(-10.4, 9.15); hole.lineTo(10.4, 9.15); hole.lineTo(10.4, -9.15); groundShape.holes.push(hole);
+const ground = new THREE.Mesh(new THREE.ShapeGeometry(groundShape), new THREE.MeshStandardMaterial({ color: 0x3a3226, roughness: 1, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = GRADE;
+const grid = new THREE.GridHelper(140, 35, 0x4b5563, 0x2b3442); grid.position.y = GRADE + 0.01; grid.material.transparent = true; grid.material.opacity = 0.25;
+const soil = new THREE.Mesh(new THREE.BoxGeometry(21.6, GRADE + 0.6, 18.9), new THREE.MeshStandardMaterial({ color: 0x5b4a36, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.BackSide }));
+soil.position.y = (GRADE - 0.6) / 2;
+const groundGroup = new THREE.Group(); groundGroup.add(ground, grid, soil); scene.add(groundGroup);
+
+// ---------- Rooms ----------
+const roomObjs = [];
+const floorMeshes = [];
+sim.zones.forEach((z, i) => {
+  const grp = z.level === 0 ? bsmtGroup : l1Group;
+  const w = z.x1 - z.x0, d = z.z1 - z.z0, cx = (z.x0 + z.x1) / 2, cz = (z.z0 + z.z1) / 2;
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.75, metalness: 0.0, transparent: true, opacity: z.level ? 0.62 : 0.92 });
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.12, z.level ? 0.35 : 0.5, d - 0.12), floorMat);
+  slab.position.set(cx, z.floor - (z.level ? 0.175 : 0.25), cz); slab.userData.zone = z.id;
+  grp.add(slab); floorMeshes.push(slab);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x888888, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false, roughness: 0.9 });
+  const walls = new THREE.Group();
+  const H = z.height;
+  [[w, H, cx, z.z0, 0], [w, H, cx, z.z1, 0], [d, H, z.x0, cz, Math.PI / 2], [d, H, z.x1, cz, Math.PI / 2]].forEach(([len, hh, x, zz, rot]) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, hh), wallMat); m.position.set(x, z.floor + hh / 2, zz); m.rotation.y = rot; walls.add(m);
+  });
+  grp.add(walls);
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.7 });
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, H, d)), edgeMat);
+  edges.position.set(cx, z.floor + H / 2, cz); grp.add(edges);
+  // label
+  const div = document.createElement("div"); div.className = "lbl";
+  div.innerHTML = `<div class="n">${z.name}</div><div class="tt"></div><div class="s"></div>`;
+  const lbl = new CSS2DObject(div);
+  const lift = { kt: 2.8, b1: 2.8, b2: 1.6, lv: 0.6, bt: 0.6 }[z.id] || 0;
+  lbl.position.set(z.level ? cx : -3, z.level ? z.floor + H + lift : 4.2, z.level ? cz : 3.5);
+  grp.add(lbl);
+  roomObjs.push({ z, i, floorMat, wallMat, edgeMat, walls, div, lbl });
+});
+
+// ---------- Gas log heater (basement, +x wall) ----------
+const heater = new THREE.Group(); bsmtGroup.add(heater);
+// Heater sits against the back (−z) wall, firebox facing +z so the default camera sees the flames.
+const HX = 4.0, HZ = -8.0;            // cabinet center (plan)
+const HF = { x: HX, z: HZ + 1.2 };    // point just in front of the firebox
+const cab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 1.5), new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: 0.6, roughness: 0.45 }));
+cab.position.set(HX, 1.3, HZ); heater.add(cab);
+const hood = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.18, 1.7), new THREE.MeshStandardMaterial({ color: 0x3a3f47, metalness: 0.7, roughness: 0.35 }));
+hood.position.set(HX, 2.68, HZ + 0.05); heater.add(hood);
+const firebox = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.7), new THREE.MeshBasicMaterial({ color: 0x050505 }));
+firebox.position.set(HX, 1.25, HZ + 0.76); heater.add(firebox);
+const logMat = new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.95, emissive: 0x2a0d00 });
+[[-0.5, 0.62, 0.15], [0.5, 0.62, -0.1], [0, 0.85, 0.05]].forEach(([xx, y, tilt]) => {
+  const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 1.9, 10), logMat);
+  lg.rotation.z = Math.PI / 2; lg.rotation.y = tilt; lg.position.set(HX + xx, y, HZ + 0.9); heater.add(lg);
+});
+const ember = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.5), new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+ember.rotation.x = -Math.PI / 2; ember.position.set(HX, 0.48, HZ + 0.9); heater.add(ember);
+const flames = [];
+for (let k = 0; k < 9; k++) {
+  const outer = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a1f, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const inner = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.7, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const g = new THREE.Group(); g.add(outer, inner); inner.position.y = -0.1;
+  g.position.set(HX - 1.05 + k * 0.26, 0.9, HZ + 0.95 + (Math.random() - 0.5) * 0.25); heater.add(g);
+  flames.push({ g, phase: Math.random() * 10, f: 6 + Math.random() * 5 });
+}
+const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0x5aa9ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending }));
+pilot.position.set(HX + 0.9, 0.75, HZ + 0.95); heater.add(pilot);
+const fireLight = new THREE.PointLight(0xff8a3d, 0, 0, 2); fireLight.position.set(HX, 1.7, HZ + 1.9); heater.add(fireLight);
+const glowTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,170,80,1)"); gr.addColorStop(0.4, "rgba(255,110,30,0.35)"); gr.addColorStop(1, "rgba(255,80,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+glow.position.set(HX, 1.3, HZ + 1.1); glow.scale.set(6, 4, 1); heater.add(glow);
+
+// ---------- Registers, returns, stairs, doors ----------
+const grilleMat = (c) => new THREE.MeshStandardMaterial({ color: 0x1f2937, emissive: c, emissiveIntensity: 0.0, metalness: 0.5, roughness: 0.5 });
+const ventObjs = {};
+for (const [id, [x, zz]] of Object.entries(LAYOUT.supply)) {
+  const mat = grilleMat(0xff7a1f);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.667), mat); top.position.set(x, 8.03, zz); l1Group.add(top);
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 0.667), new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.7, roughness: 0.35, transparent: true, opacity: 0.6 }));
+  boot.position.set(x, 7.75, zz); bsmtGroup.add(boot);
+  const chip = mkChip(); chip.position.set(x, 8.9, zz); l1Group.add(chip);
+  ventObjs[id] = { mat, chip, x, z: zz };
+}
+const retObjs = {};
+const ductMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, metalness: 0.75, roughness: 0.3, transparent: true, opacity: 0.38, depthWrite: false });
+for (const [id, [x, zz, sx, sz]] of Object.entries(LAYOUT.ret)) {
+  const mat = grilleMat(0x338ced);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.06, sz), mat); top.position.set(x, 8.03, zz); l1Group.add(top);
+  const duct = new THREE.Mesh(new THREE.BoxGeometry(sx, 1, sz), ductMat); bsmtGroup.add(duct);
+  const chip = mkChip(); chip.position.set(x, 8.9, zz); l1Group.add(chip);
+  retObjs[id] = { mat, duct, chip, x, z: zz, sx, sz };
+}
+const S = LAYOUT.stair, stairGroup = new THREE.Group(); bsmtGroup.add(stairGroup);
+{
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b6a45, roughness: 0.85 });
+  const nSteps = 12, run = 0.88, rise = 8 / nSteps, zTop = S.z0 + 0.4;
+  for (let k = 0; k < nSteps; k++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(S.x1 - S.x0 - 0.2, 0.12, run + 0.05), woodMat);
+    st.position.set((S.x0 + S.x1) / 2, rise * (k + 1) - 0.06, zTop + (nSteps - 1 - k) * run + run / 2);
+    stairGroup.add(st);
+  }
+  const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.6, Math.hypot(nSteps * run, 8)), woodMat);
+  const len = nSteps * run; stringer.position.set(S.x1 - 0.1, 4, zTop + len / 2); stringer.rotation.x = Math.atan2(8, len); stairGroup.add(stringer);
+  const s2 = stringer.clone(); s2.position.x = S.x0 + 0.1; stairGroup.add(s2);
+}
+const stairOutline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(S.x0, 8.05, S.z0), new THREE.Vector3(S.x1, 8.05, S.z0), new THREE.Vector3(S.x1, 8.05, S.z1), new THREE.Vector3(S.x0, 8.05, S.z1)]), new THREE.LineBasicMaterial({ color: 0xfbbf24 }));
+l1Group.add(stairOutline);
+const stairHole = new THREE.Mesh(new THREE.PlaneGeometry(S.x1 - S.x0, S.z1 - S.z0), new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.55, depthWrite: false }));
+stairHole.rotation.x = -Math.PI / 2; stairHole.position.set((S.x0 + S.x1) / 2, 8.04, (S.z0 + S.z1) / 2); l1Group.add(stairHole);
+const stairDoor = new THREE.Mesh(new THREE.BoxGeometry(S.x1 - S.x0, 0.12, S.z1 - S.z0), new THREE.MeshStandardMaterial({ color: 0x7c5a3a, roughness: 0.8 }));
+stairDoor.position.set((S.x0 + S.x1) / 2, 7.9, (S.z0 + S.z1) / 2); l1Group.add(stairDoor);
+const stairChip = mkChip(); stairChip.position.set(-8.25, 9.3, -5.5); l1Group.add(stairChip);
+
+const doorObjs = {};
+const doorPanelMat = new THREE.MeshStandardMaterial({ color: 0x8b6a45, roughness: 0.8 });
+const doorFrameMat = new THREE.LineBasicMaterial({ color: 0x94e2b8, transparent: true, opacity: 0.9 });
+for (const [key, dd] of Object.entries(LAYOUT.doors)) {
+  const H = key === "ktlv1" ? 7.0 : 6.67, W = key === "ktlv1" ? 24 / 7 : 3.0;
+  const g = new THREE.Group();
+  const frame = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-W / 2, 0, 0), new THREE.Vector3(-W / 2, H, 0), new THREE.Vector3(W / 2, H, 0), new THREE.Vector3(W / 2, 0, 0)]), doorFrameMat);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.1, 0.14), doorPanelMat); panel.position.y = H / 2 + 0.05;
+  g.add(frame, panel);
+  g.position.set(dd.axis === "z" ? dd.c : dd.at, 8, dd.axis === "z" ? dd.at : dd.c);
+  if (dd.axis === "x") g.rotation.y = Math.PI / 2;
+  l1Group.add(g);
+  const chip = mkChip(); chip.position.set(g.position.x, 8 + H + 0.4, g.position.z); l1Group.add(chip);
+  doorObjs[key] = { g, panel, frame, chip, H, W };
+}
+
+function mkChip() { const d = document.createElement("div"); d.className = "chip"; const o = new CSS2DObject(d); o.userData.el = d; return o; }
+
+// ---------- Particles ----------
+const N = 3200;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(N * 3), pCol = new Float32Array(N * 3), pSize = new Float32Array(N), pAlpha = new Float32Array(N);
+pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("aColor", new THREE.BufferAttribute(pCol, 3).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("aSize", new THREE.BufferAttribute(pSize, 1).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("aAlpha", new THREE.BufferAttribute(pAlpha, 1).setUsage(THREE.DynamicDrawUsage));
+const pMat = new THREE.ShaderMaterial({
+  uniforms: { uScale: { value: 1 } },
+  vertexShader: `attribute vec3 aColor; attribute float aSize; attribute float aAlpha; uniform float uScale; varying vec3 vC; varying float vA;
+    void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; vC = aColor; vA = aAlpha; }`,
+  fragmentShader: `varying vec3 vC; varying float vA;
+    void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); if (r > 0.5) discard; float a = smoothstep(0.5, 0.05, r); gl_FragColor = vec4(vC * (0.75 + 0.7 * a * a), a * vA); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+});
+const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; fxGroup.add(points);
+function updatePointScale() { pMat.uniforms.uScale.value = renderer.getPixelRatio() * innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))); }
+updatePointScale();
+
+const particles = [];
+const LUT = Array.from({ length: 256 }, (_, k) => { const F = 48 + k * (40 / 255); const [r, g, b] = tempRGB(F); const c = new THREE.Color(`rgb(${r},${g},${b})`); return [c.r, c.g, c.b]; });
+const lut = F => LUT[Math.max(0, Math.min(255, Math.round((F - 48) / 40 * 255)))];
+
+function P(x, y, z, w = 1, v = 1) { return { x, y, z, w, v, l: y >= 7.9 ? 1 : 0 }; }
+function mkPath(pts) {
+  const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y, pts[k].z - pts[k - 1].z));
+  return { pts, cum, len: cum[cum.length - 1] };
+}
+function revPath(p) { return mkPath(p.pts.slice().reverse()); }
+const zc = id => { const z = sim.zones.find(q => q.id === id); return [(z.x0 + z.x1) / 2, (z.z0 + z.z1) / 2, z]; };
+
+let streams = [];
+function buildStreams() {
+  streams = [];
+  const lk = sim.links, rb = sim.params.returnBottom;
+  for (const l of lk) {
+    if (l.kind === "supply") {
+      const [vx, vz] = LAYOUT.supply[l.room], [cx, cz] = zc(l.room);
+      const path = mkPath([P(HF.x, 2.6, HF.z, 0.9, 1.2), P(HF.x, 6.6, HF.z + 1.5, 1.6, 1.0), P(vx * 0.7 + HF.x * 0.3, 7.1, vz * 0.7 + (HF.z + 1.5) * 0.3, 1.6, 1.0), P(vx, 7.35, vz, 0.35, 1.5), P(vx, 8.3, vz, 0.35, 1.4), P(vx, 10.8, vz, 1.0, 1.0), P(vx, 14.6, vz, 2.2, 0.6), P(cx, 15.3, cz, 4.5, 0.45)]);
+      streams.push({ l, path, rev: revPath(path), rate: 0.30, flow: () => sim.cfm(l), ends: () => [sim.tempAtF(0, 7.5), sim.tempF(l.b)] });
+      streams.push({ l, path: mkPath([P(vx - 0.2, 7.2, vz, 0.4, 0.8), P(vx - 0.2, 8.6, vz, 0.4, 0.6), P(vx, 10.2, vz, 1.5, 0.5)]), rev: null, rate: 0.30, flow: () => sim.xcfm(l), ends: () => [sim.tempAtF(0, 7.5), sim.tempF(l.b)], xdual: true });
+    } else if (l.kind === "return") {
+      const [gx, gz] = LAYOUT.ret[l.room], [cx, cz] = zc(l.room);
+      const pts = [P(cx, 14.8, cz, 4.0, 0.45), P(gx * 0.7 + cx * 0.3, 13.0, gz * 0.7 + cz * 0.3, 2.5, 0.55), P(gx, 10.0, gz, 1.1, 0.8), P(gx, 8.25, gz, 0.4, 1.2)];
+      if (rb < 7) pts.push(P(gx, 7.6, gz, 0.4, 1.3), P(gx, rb + 0.3, gz, 0.4, 1.3), P(gx * 0.5 + HF.x * 0.5, 0.8, gz * 0.5 + HF.z * 0.5, 2.0, 0.8), P(HF.x, 0.9, HF.z + 0.6, 1.0, 0.8));
+      else pts.push(P(gx, 7.3, gz, 0.6, 1.0), P(gx * 0.9, 4.5, gz * 0.9, 1.6, 0.7), P(gx * 0.5 + HF.x * 0.5, 0.9, gz * 0.5 + HF.z * 0.5, 2.2, 0.7), P(HF.x, 0.9, HF.z + 0.6, 1.0, 0.8));
+      const path = mkPath(pts);   // room -> basement orientation, so flow = -m
+      streams.push({ l, path, rev: revPath(path), rate: 0.30, flow: () => -sim.cfm(l), ends: () => [sim.tempAtF(l.b, 8), sim.tempAtF(l.b, 8)], fromRoomCooling: true });
+    } else if (l.kind === "stair") {
+      const up = mkPath([P(-3, 6.6, 1, 3.0, 0.6), P(-7.3, 7.3, -3.5, 1.0, 0.9), P(-7.4, 8.6, -6.2, 1.0, 0.9), P(-6.2, 12.0, -5.8, 2.0, 0.6), P(-5.0, 15.0, -4.0, 3.5, 0.45)]);
+      const down = mkPath([P(-5.5, 9.0, -3.0, 3.0, 0.5), P(-9.1, 8.7, -6.5, 0.9, 0.8), P(-9.1, 6.4, -3.6, 0.9, 1.0), P(-9.1, 2.5, 1.0, 1.0, 1.0), P(-8.9, 0.8, 3.5, 1.2, 0.8), P(-3.0, 0.8, 3.0, 3.5, 0.5)]);
+      const net = mkPath([P(-8.25, 3.0, 1.5, 1.4, 0.8), P(-8.25, 6.6, -4.0, 1.2, 1.0), P(-8.25, 8.6, -6.6, 1.2, 1.0), P(-5.5, 11.5, -4.5, 2.5, 0.6)]);
+      streams.push({ l, path: up, rev: null, rate: 0.12, flow: () => sim.xcfm(l), ends: () => [sim.tempAtF(0, 7.5), sim.tempF(l.b)] });
+      streams.push({ l, path: down, rev: null, rate: 0.12, flow: () => sim.xcfm(l), ends: () => [sim.tempAtF(l.b, 8), sim.tempAtF(0, 1)] });
+      streams.push({ l, path: net, rev: revPath(net), rate: 0.2, flow: () => sim.cfm(l), ends: () => [sim.tempAtF(0, 7.5), sim.tempF(l.b)] });
+    } else if (l.kind === "door") {
+      const dd = LAYOUT.doors[l.key], [ax, az] = zc(sim.zones[l.a].id), [bx, bz] = zc(sim.zones[l.b].id);
+      const dx = dd.axis === "z" ? dd.c : dd.at, dz = dd.axis === "z" ? dd.at : dd.c, H = l.H, W = l.key === "ktlv1" ? 3.4 : 3.0;
+      const nA = [dx * 0.55 + ax * 0.45, dz * 0.55 + az * 0.45], nB = [dx * 0.55 + bx * 0.45, dz * 0.55 + bz * 0.45];
+      const topAB = mkPath([P(nA[0], 8 + H + 0.3, nA[1], 3.0, 0.5), P(dx, 8 + H - 0.8, dz, W, 0.8), P(nB[0], 8 + H + 0.2, nB[1], 3.0, 0.5)]);
+      const lowBA = mkPath([P(nB[0], 8.7, nB[1], 3.0, 0.5), P(dx, 8.7, dz, W, 0.8), P(nA[0], 8.8, nA[1], 3.0, 0.5)]);
+      const mid = mkPath([P(nA[0], 8 + H / 2, nA[1], 2.5, 0.6), P(dx, 8 + H / 2, dz, W, 0.8), P(nB[0], 8 + H / 2, nB[1], 2.5, 0.6)]);
+      // warm goes high from warmer room; sign decided at spawn time
+      streams.push({ l, door: true, top: topAB, low: lowBA, rate: 0.10, flow: () => sim.xcfm(l) });
+      streams.push({ l, path: mid, rev: revPath(mid), rate: 0.15, flow: () => sim.cfm(l), ends: () => [sim.tempF(l.a), sim.tempF(l.b)] });
+    } else if (l.kind === "leak" && l.a === 0) {
+      const path = mkPath([P(0, 7.0, 12.0, 14, 0.6), P(0, 7.0, 9.0, 14, 0.6), P(1, 5.5, 5.0, 10, 0.4)]);
+      streams.push({ l, path, rev: revPath(path), rate: 0.6, flow: () => -sim.cfm(l), ends: () => [sim.ctl.outF, sim.tempF(0)] });
+    } else if (l.kind === "leakTop") {
+      const [cx, cz] = zc(l.room);
+      const path = mkPath([P(cx, 14.6, cz, 4.0, 0.4), P(cx, 15.95, cz, 4.0, 0.5), P(cx, 19.0, cz, 5.0, 0.6)]);
+      streams.push({ l, path, rev: revPath(path), rate: 0.6, flow: () => sim.cfm(l), ends: () => [sim.tempAtF(l.a, 16), sim.ctl.outF] });
+    }
+  }
+  streams.forEach(s => s.acc = Math.random());
+}
+buildStreams();
+
+function spawn(path, Tf, Tt, cfm) {
+  if (particles.length >= N) return;
+  particles.push({ path, s: 0, Tf, Tt, speed: Math.min(9, 1.4 + 2.4 * Math.sqrt(cfm / 50)),
+    jx: Math.random() - 0.5, jy: Math.random() - 0.5, jz: Math.random() - 0.5, ph: Math.random() * 6.28, sz: 0.38 + Math.random() * 0.3 });
+}
+
+function updateParticles(dt, t) {
+  if (!state.particles) { pGeo.setDrawRange(0, 0); return; }
+  for (const s of streams) {
+    let f = s.flow();
+    if (!isFinite(f) || Math.abs(f) < 1.5) continue;
+    s.acc += Math.min(Math.abs(f), 600) * s.rate * dt;
+    while (s.acc >= 1) {
+      s.acc -= 1;
+      if (s.door) {
+        const Ta = sim.tempF(s.l.a), Tb = sim.tempF(s.l.b);
+        if (Ta >= Tb) { spawn(s.top, Ta, Tb, f); spawn(s.low, Tb, Ta, f); } else { spawn(revPath2(s.top), Tb, Ta, f); spawn(revPath2(s.low), Ta, Tb, f); }
+        s.acc -= 1;
+      } else {
+        const [Ta, Tb] = s.ends();
+        if (f >= 0) spawn(s.path, Ta, Tb, f); else if (s.rev) spawn(s.rev, Tb, Ta, -f);
+      }
+    }
+  }
+  let n = 0;
+  const E = state.E;
+  for (let k = particles.length - 1; k >= 0; k--) {
+    const p = particles[k], path = p.path, pts = path.pts;
+    // local speed factor
+    let d = p.s * path.len, seg = 1; while (seg < pts.length - 1 && path.cum[seg] < d) seg++;
+    const a = pts[seg - 1], b = pts[seg], segLen = path.cum[seg] - path.cum[seg - 1] || 1, u = Math.min(1, Math.max(0, (d - path.cum[seg - 1]) / segLen));
+    const v = a.v + (b.v - a.v) * u;
+    p.s += p.speed * v * dt / path.len;
+    if (p.s >= 1) { particles[k] = particles[particles.length - 1]; particles.pop(); continue; }
+    const w = a.w + (b.w - a.w) * u;
+    const ya = a.y + (a.l ? E : 0), yb = b.y + (b.l ? E : 0);
+    const lvl = a.l && b.l ? 1 : (!a.l && !b.l ? 0 : (u > 0.5 ? b.l : a.l));
+    if ((state.level === "bsmt" && lvl === 1) || (state.level === "l1" && lvl === 0)) continue;
+    const sw = Math.sin(t * 1.7 + p.ph) * 0.12 * w;
+    pPos[n * 3] = a.x + (b.x - a.x) * u + p.jx * w + sw;
+    pPos[n * 3 + 1] = ya + (yb - ya) * u + p.jy * Math.min(w, 2) * 0.35;
+    pPos[n * 3 + 2] = a.z + (b.z - a.z) * u + p.jz * w + Math.cos(t * 1.3 + p.ph) * 0.12 * w;
+    const c = lut(p.Tf + (p.Tt - p.Tf) * p.s);
+    pCol[n * 3] = c[0]; pCol[n * 3 + 1] = c[1]; pCol[n * 3 + 2] = c[2];
+    pSize[n] = p.sz;
+    pAlpha[n] = Math.min(1, p.s / 0.08, (1 - p.s) / 0.15) * 0.9;
+    n++;
+  }
+  pGeo.setDrawRange(0, n);
+  for (const key of ["position", "aColor", "aSize", "aAlpha"]) pGeo.attributes[key].needsUpdate = true;
+}
+const revCache = new WeakMap();
+function revPath2(p) { let r = revCache.get(p); if (!r) { r = revPath(p); revCache.set(p, r); } return r; }
+
+// ---------- Interaction ----------
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let downXY = null;
+renderer.domElement.addEventListener("pointerdown", e => { downXY = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const vis = floorMeshes.filter(m => m.parent.visible);
+  const hit = ray.intersectObjects(vis, false)[0];
+  if (hit) window.selectZone(hit.object.userData.zone);
+});
+let selectedId = null;
+
+const VIEWS = {
+  iso:     { pos: [40, 30, 42], tgt: [0, 7, 0], level: "all" },
+  plan:    { pos: [0.01, 70, 2], tgt: [0, 8, 0], level: "all" },
+  section: { pos: [0, 9.5, 52], tgt: [0, 8, 0], level: "all" },
+  bsmt:    { pos: [26, 15, 27], tgt: [0, 3, 0], level: "bsmt" },
+  l1:      { pos: [22, 40, 30], tgt: [0, 11, 0], level: "l1" }
+};
+let tween = null, currentView = "iso";
+function goView(name) {
+  currentView = name;
+  const v = VIEWS[name];
+  tween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v.pos), t1: new THREE.Vector3(...v.tgt) };
+  state.level = v.level;
+  document.querySelectorAll("#viewBtns button").forEach(b => b.classList.toggle("on", b.dataset.view === name));
+}
+document.querySelectorAll("#viewBtns button").forEach(b => b.onclick = () => goView(b.dataset.view));
+document.querySelectorAll("#toggleBtns button").forEach(b => b.onclick = () => {
+  const k = b.dataset.t; state[k] = !state[k]; b.classList.toggle("on", state[k]);
+  if (k === "rotate") controls.autoRotate = state.rotate;
+});
+
+addEventListener("resize", () => {
+  renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
+  applyViewOffset(); updatePointScale();
+});
+
+// ---------- Per-frame update ----------
+const tmpC = new THREE.Color();
+let chipAcc = 1, clock = 0;
+function chip(o, text, cls, show) { o.visible = show; if (show) { o.userData.el.textContent = text; o.userData.el.className = "chip " + cls; } }
+function fmtCfm(v) { return Math.round(Math.abs(v)); }
+
+function frame(dt) {
+  clock += dt;
+  if (tween) {
+    tween.t = Math.min(1, tween.t + dt / 0.9);
+    const e = tween.t < 0.5 ? 4 * tween.t ** 3 : 1 - Math.pow(-2 * tween.t + 2, 3) / 2;
+    camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e);
+    if (tween.t >= 1) tween = null;
+  }
+  const prevE = state.E;
+  state.E += ((state.explode ? 11 : 0) - state.E) * Math.min(1, dt * 4);
+  l1Group.position.y = state.E;
+  if (!tween && Math.abs(state.E - prevE) > 1e-4) {
+    const dE = (state.E - prevE) * 0.5, dir = camera.position.clone().sub(controls.target).normalize();
+    controls.target.y += dE; camera.position.y += dE; camera.position.addScaledVector(dir, Math.abs(dE) * (state.explode ? 1.4 : -1.4));
+  }
+  bsmtGroup.visible = state.level !== "l1";
+  l1Group.visible = state.level !== "bsmt";
+  groundGroup.visible = state.ground && state.level !== "l1";
+
+  // Rooms
+  for (const r of roomObjs) {
+    const F = sim.tempF(r.i);
+    const [cr, cg, cb] = tempRGB(F); tmpC.setRGB(cr / 255, cg / 255, cb / 255, THREE.SRGBColorSpace);
+    r.floorMat.color.copy(tmpC); r.floorMat.emissive.copy(tmpC).multiplyScalar(0.12);
+    if (r.z.level === 0) r.floorMat.color.lerp(new THREE.Color(0x6b6f76), 0.45);
+    r.wallMat.color.copy(tmpC); r.wallMat.opacity = selectedId === r.z.id ? 0.2 : 0.085;
+    r.walls.visible = state.walls;
+    r.edgeMat.color.copy(selectedId === r.z.id ? new THREE.Color(0xffffff) : tmpC); r.edgeMat.opacity = selectedId === r.z.id ? 1 : 0.7;
+  }
+
+  // Fire
+  const fire = sim.fire, on = fire > 0.02;
+  for (const f of flames) {
+    const n = 0.75 + 0.25 * Math.sin(clock * f.f + f.phase) + 0.12 * Math.sin(clock * 17 + f.phase * 3);
+    const h = on ? (0.45 + 0.95 * fire) * n : 0.001;
+    f.g.scale.set(1 + 0.15 * Math.sin(clock * 9 + f.phase), h, 1); f.g.position.y = 0.72 + h * 0.5; f.g.visible = on;
+  }
+  ember.material.opacity = on ? 0.45 + 0.45 * fire : 0.15;
+  pilot.visible = true;
+  fireLight.intensity = on ? (90 + 260 * fire) * (0.9 + 0.1 * Math.sin(clock * 13)) : 3;
+  glow.material.opacity = on ? 0.35 + 0.55 * fire : 0.05;
+
+  // Registers & returns glow by flow
+  for (const [id, o] of Object.entries(ventObjs)) {
+    const l = sim.links.find(q => q.kind === "supply" && q.room === id), c = sim.cfm(l), x = sim.xcfm(l);
+    o.mat.emissiveIntensity = Math.min(2.2, (Math.max(0, c) + x) / 40);
+    o.mat.color.set(sim.ctl.vents[id] > 0 ? 0x1f2937 : 0x0b0f17);
+  }
+  const rb = sim.params.returnBottom, rOpen = sim.ctl.returnsOpen > 0;
+  for (const [id, o] of Object.entries(retObjs)) {
+    const l = sim.links.find(q => q.kind === "return" && q.room === id), c = -sim.cfm(l);
+    o.mat.emissiveIntensity = rOpen ? Math.min(2.2, Math.max(0, c) / 40) : 0;
+    o.mat.color.set(rOpen ? 0x1f2937 : 0x4b5563);
+    const top = 7.5, bot = rb < 7 ? rb : 7.3;
+    o.duct.scale.y = top - bot; o.duct.position.set(o.x, (top + bot) / 2 + 0.25, o.z); o.duct.visible = true;
+  }
+  const sOpen = sim.ctl.stairArea > 1;
+  stairDoor.visible = !sOpen; stairHole.visible = sOpen;
+  for (const [key, o] of Object.entries(doorObjs)) {
+    const l = sim.links.find(q => q.kind === "door" && q.key === key), open = (typeof l.A === "function" ? l.A() : l.A) > 1;
+    o.panel.visible = !open; o.frame.visible = open;
+  }
+
+  // Labels (throttled)
+  chipAcc += dt;
+  if (chipAcc > 0.2) {
+    chipAcc = 0;
+    const fl = sim.flows();
+    for (const r of roomObjs) {
+      const F = sim.tempF(r.i);
+      r.div.querySelector(".tt").textContent = F.toFixed(1) + "°F";
+      r.div.querySelector(".tt").style.color = tempHex(F);
+      const sel = selectedId === r.z.id;
+      r.div.querySelector(".s").textContent = !sel ? "" : (r.z.level ? `+${Math.round(fl[r.z.id].heat / 10) * 10} BTU/h from below` : `${Math.round(sim.stats.QhW * 3.412 / 100) * 100} BTU/h burner`);
+      r.lbl.visible = r.z.level ? state.level !== "bsmt" : (state.level !== "l1" && !(currentView === "plan" && state.E < 1));
+    }
+    const showL = state.flowLabels && state.level !== "bsmt";
+    for (const [id, o] of Object.entries(ventObjs)) {
+      const l = sim.links.find(q => q.kind === "supply" && q.room === id), c = sim.cfm(l);
+      chip(o.chip, sim.ctl.vents[id] ? `↑ ${fmtCfm(c)} CFM` : "closed", c >= 0 ? "up" : "down", showL);
+    }
+    for (const [id, o] of Object.entries(retObjs)) {
+      const l = sim.links.find(q => q.kind === "return" && q.room === id), c = -sim.cfm(l);
+      chip(o.chip, rOpen ? `${c >= 0 ? "↓" : "↑"} ${fmtCfm(c)} CFM` : "covered", c >= 0 ? "down" : "up", showL);
+    }
+    const st = sim.links.find(q => q.kind === "stair");
+    chip(stairChip, sOpen ? `stair ${sim.cfm(st) >= 0 ? "↑" : "↓"}${fmtCfm(sim.cfm(st))} · ⇅${fmtCfm(sim.xcfm(st))} CFM` : "stair door closed", "x", showL);
+    for (const [key, o] of Object.entries(doorObjs)) {
+      const l = sim.links.find(q => q.kind === "door" && q.key === key);
+      chip(o.chip, `⇄ ${fmtCfm(sim.xcfm(l) + Math.abs(sim.cfm(l)))} CFM`, "x", showL);
+    }
+  }
+
+  updateParticles(dt, clock);
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+
+window.view3d = {
+  frame,
+  rebuild() { buildStreams(); },
+  select(id) { selectedId = id; }
+};
+document.getElementById("fallback").style.display = "none";
+</script>
+</body>
+</html>
