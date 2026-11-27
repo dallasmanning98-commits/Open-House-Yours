@@ -1230,17 +1230,38 @@
     for (let k = 1; k < arr.length; k++) if (ms <= arr[k][0]) { const [t0, v0] = arr[k - 1], [t1, v1] = arr[k]; return v0 + (v1 - v0) * (ms - t0) / (t1 - t0); }
     return arr[arr.length - 1][1];
   }
-  async function getJSON(url) { const r = await fetch(url, { headers: { Accept: "application/json" } }); if (!r.ok) throw new Error(r.status + " " + url.split("?")[0]); return r.json(); }
+  async function getJSON(url, ms = 15000) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
+    try { const r = await fetch(url, { headers: { Accept: "application/json" }, signal: ac.signal }); if (!r.ok) throw new Error(r.status + " " + url.split("?")[0]); return await r.json(); }
+    catch (e) { throw e.name === "AbortError" ? new Error("timed out: " + url.split("/")[2]) : e; }
+    finally { clearTimeout(tm); }
+  }
+  const isNetFail = e => e && (e.name === "TypeError" || /failed to fetch|networkerror|load failed|timed out/i.test(e.message || ""));
+  // Street address → lat/lon: OpenStreetMap Nominatim, then Photon (also OSM), then Open-Meteo (city / ZIP only)
   async function geocode(q) {
+    const fails = [];
     try {
       const j = await getJSON("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + encodeURIComponent(q));
       if (j && j[0]) return { lat: +j[0].lat, lon: +j[0].lon, label: j[0].display_name.split(",").slice(0, 3).join(",").trim(), query: q, exact: true };
-    } catch (e) { console.warn("Nominatim failed", e); }
-    const zip = (q.match(/\b\d{5}\b/) || [])[0], city = zip || q.split(",").slice(-2, -1)[0] || q;
-    const j = await getJSON("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(city.trim()));
-    if (j.results && j.results[0]) { const r = j.results[0]; return { lat: r.latitude, lon: r.longitude, label: r.name + ", " + (r.admin1 || "") + " (approximate)", query: q, exact: false }; }
-    throw new Error("address not found");
+      fails.push(null);
+    } catch (e) { console.warn("Nominatim failed", e); fails.push(e); }
+    try {
+      const j = await getJSON("https://photon.komoot.io/api/?limit=1&q=" + encodeURIComponent(q));
+      const f = j && j.features && j.features[0];
+      if (f) { const pr = f.properties || {}, [lon, lat] = f.geometry.coordinates;
+        return { lat, lon, label: [pr.housenumber && pr.street ? pr.housenumber + " " + pr.street : pr.name, pr.city || pr.district, pr.state].filter(Boolean).join(", "), query: q, exact: !!pr.housenumber }; }
+      fails.push(null);
+    } catch (e) { console.warn("Photon failed", e); fails.push(e); }
+    try {
+      const zip = (q.match(/\b\d{5}\b/) || [])[0], city = zip || q.split(",").slice(-2, -1)[0] || q;
+      const j = await getJSON("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(city.trim()));
+      if (j.results && j.results[0]) { const r = j.results[0]; return { lat: r.latitude, lon: r.longitude, label: r.name + ", " + (r.admin1 || "") + " (approximate)", query: q, exact: false }; }
+      fails.push(null);
+    } catch (e) { console.warn("Open-Meteo geocoding failed", e); fails.push(e); }
+    if (fails.every(isNetFail)) { const e = new Error("offline"); e.offline = true; throw e; }
+    throw new Error("address not found — check the spelling, or try just the street and ZIP");
   }
+  const OFFLINE_MSG = `<span class="bad">This window can't reach the internet</span>, so the address lookups were blocked. That happens when the file is open in a preview pane (for example inside the Claude app or an email preview). Download the file and double-click it so it opens in Chrome, Edge, Safari or Firefox, or use the website: <a class="lk" href="https://dallasmanning98-commits.github.io/Open-House-Yours/pick-your-house.html" target="_blank" rel="noopener">Open House Yours online ↗</a>`;
   async function fetchWeather(loc) {
     const u = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat.toFixed(4) + "&longitude=" + loc.lon.toFixed(4) +
       "&current=temperature_2m,wind_speed_10m,shortwave_radiation&hourly=temperature_2m,wind_speed_10m,shortwave_radiation&temperature_unit=fahrenheit&wind_speed_unit=mph" +
@@ -1290,7 +1311,7 @@
       liveStatusLine();
     } catch (e) {
       warming = false; setLiveUI(false); store.set("ht3d.live", false);
-      setStatus(`<span style="color:#fca5a5">Couldn't reach the address or weather service (${esc(e.message)}).</span> The model keeps running on the manual sliders.`);
+      setStatus(e.offline ? OFFLINE_MSG + " The model keeps running on the manual sliders." : `<span style="color:#fca5a5">Couldn't reach the address or weather service (${esc(e.message)}).</span> The model keeps running on the manual sliders.`);
     }
   }
   function liveStatusLine() {
@@ -1775,7 +1796,9 @@
       if (!$("addr").value.trim()) $("addr").value = addr;
       return;
     } catch (e) {
-      $("abFoot").innerHTML = `<span class="bad">Couldn't reach the map service (${esc(e.message)}).</span> You can still build from the facts below — the size will be estimated.`;
+      if (e.offline) { $("abFoot").innerHTML = OFFLINE_MSG + `<br>You can still build from the facts below; the size will be estimated.`; return; }
+      $("abFoot").innerHTML = isNetFail(e) ? `<span class="bad">The building-outline service didn't answer (${esc(e.message)}).</span> Try Find again in a minute, or build from the facts below — the size will be estimated.`
+        : `<span class="bad">${esc(e.message)}.</span> You can still build from the facts below — the size will be estimated.`;
     }
   };
   $("abPaste").oninput = () => {
