@@ -1,0 +1,2232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Open House Yours — Auto-build with house picker</title>
+<style>
+  :root { --panel: rgba(15, 23, 42, 0.95); --line: #273449; --line2: #334155; --text: #e5e7eb; --text2: #9ca3af; --text3: #6b7280; --accent: #60a5fa; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
+    background: radial-gradient(ellipse at 60% 35%, #1b2740 0%, #0d1424 55%, #070b14 100%); user-select: none; }
+  #view { position: fixed; inset: 0; } #view canvas { display: block; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  #ui { position: fixed; top: 12px; left: 12px; bottom: 12px; width: 340px; overflow-y: auto; background: var(--panel);
+    padding: 12px 14px 16px; border-radius: 12px; border: 1px solid var(--line); font-size: 12px; z-index: 5; }
+  #ui::-webkit-scrollbar, .bd-body::-webkit-scrollbar { width: 8px; } #ui::-webkit-scrollbar-thumb, .bd-body::-webkit-scrollbar-thumb { background: #1f2a3d; border-radius: 4px; }
+  h1 { margin: 0; font-size: 15px; color: var(--accent); font-weight: 650; }
+  .sub { color: var(--text2); font-size: 11px; margin: 2px 0 8px; }
+  h3 { margin: 12px 0 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text2); border-top: 1px solid var(--line); padding-top: 8px; font-weight: 600; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 5px 0; }
+  .row > span:first-child { color: #cbd5e1; }
+  select, button, input[type=number], input[type=text] { background: #1e293b; color: var(--text); border: 1px solid #3b4a61; border-radius: 5px; padding: 3px 6px; font-size: 11px; font-family: inherit; }
+  input[type=number] { width: 70px; text-align: right; }
+  button { cursor: pointer; } button:hover, select:hover { background: #2a3850; }
+  button.primary { background: #1d4ed8; border-color: #2563eb; color: #fff; } button.primary:hover { background: #2563eb; }
+  select:disabled, input:disabled, button:disabled { opacity: 0.45; cursor: not-allowed; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 4px; }
+  .clock { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .pill { font-size: 10px; padding: 1px 6px; border-radius: 9px; background: #1e293b; color: var(--text2); border: 1px solid var(--line2); }
+  .pill.on { background: #14532d; color: #bbf7d0; border-color: #166534; }
+  .live { border: 1px solid #1d3a63; background: rgba(29,58,99,0.18); border-radius: 8px; padding: 7px 9px; margin-bottom: 8px; }
+  .livestat { color: var(--text2); font-size: 10.5px; line-height: 1.4; }
+  .burner { border: 1px solid #4b3a22; background: linear-gradient(90deg, rgba(231,102,36,0.10), rgba(231,102,36,0.02)); border-radius: 8px; padding: 7px 9px; margin-top: 8px; }
+  .burner .mode { font-weight: 700; font-size: 12.5px; }
+  .meter { height: 7px; border-radius: 4px; background: #1e293b; overflow: hidden; margin-top: 5px; }
+  .meter > div { height: 100%; width: 0%; border-radius: 4px; background: linear-gradient(90deg, #f59e0b, #e76624); transition: width .3s; }
+  .zone { display: grid; grid-template-columns: 10px 1fr auto auto; align-items: center; gap: 7px; padding: 4px 7px; margin: 2px 0; border-radius: 6px; background: #131c2e; border: 1px solid transparent; cursor: pointer; }
+  .zone:hover { border-color: var(--line2); } .zone.sel { border-color: var(--accent); }
+  .zone .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .zone .t { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .zone .trend { color: var(--text2); font-size: 10.5px; font-variant-numeric: tabular-nums; width: 56px; text-align: right; }
+  .zone .lvl { color: var(--text3); font-size: 10px; margin-left: 4px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { color: var(--text3); font-weight: 600; font-size: 10px; text-align: right; padding: 2px 3px; }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 3px 3px; text-align: right; border-top: 1px solid #1a2436; }
+  .up { color: #f59e0b; } .down { color: #60a5fa; }
+  .chartwrap { position: relative; } #chart { width: 100%; height: 150px; display: block; }
+  #chartTip { position: absolute; pointer-events: none; background: rgba(2,6,23,0.95); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 7px; font-size: 10.5px; display: none; white-space: nowrap; z-index: 3; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 10.5px; color: var(--text2); }
+  .legend i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 4px; border-radius: 1px; }
+  .barrow { display: grid; grid-template-columns: 110px 1fr 58px; align-items: center; gap: 6px; margin: 3px 0; font-variant-numeric: tabular-nums; }
+  .barrow .b { height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; }
+  .barrow .b > div { height: 100%; background: #338ced; border-radius: 0 4px 4px 0; }
+  .barrow .v { text-align: right; color: #cbd5e1; }
+  details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+  summary { cursor: pointer; color: var(--text2); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; }
+  .notes { color: var(--text2); line-height: 1.45; font-size: 11px; padding-left: 16px; } .notes li { margin: 3px 0; }
+  .ctlgrid .row { margin: 3px 0; } .ctlgrid select { max-width: 120px; }
+  #toolbar { position: fixed; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 5; }
+  .tb { display: flex; gap: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px; align-items: center; }
+  .tb button { border: none; background: transparent; padding: 5px 9px; border-radius: 6px; font-size: 11.5px; color: #cbd5e1; }
+  .tb button:hover { background: #1e293b; } .tb button.on { background: #1d3a63; color: #fff; }
+  .tb select { border: none; background: transparent; font-size: 11.5px; color: #cbd5e1; padding: 5px 6px; }
+  #tempKey { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 10.5px; color: var(--text2); width: 210px; }
+  #tempKey .grad { height: 8px; border-radius: 4px; margin: 4px 0 2px; background: linear-gradient(90deg, #338ced, #8b94a3, #e76624); }
+  #tempKey .ticks { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  #info { position: fixed; right: 12px; bottom: 12px; width: 280px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 11.5px; z-index: 5; }
+  #info .title { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+  #info .kv { display: flex; justify-content: space-between; margin: 2px 0; font-variant-numeric: tabular-nums; gap: 8px; }
+  #info .kv span:first-child { color: var(--text2); }
+  #info .hint { color: var(--text3); font-size: 10.5px; margin-top: 6px; }
+  .lbl { font-size: 11px; text-align: center; color: #f8fafc; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,0.8); line-height: 1.15; white-space: nowrap; }
+  .lbl .n { font-weight: 600; font-size: 10.5px; color: #cbd5e1; } .lbl .tt { font-weight: 800; font-size: 15px; } .lbl .s { font-size: 9.5px; color: #e2e8f0; opacity: 0.85; }
+  .chip { font-size: 9.5px; padding: 1px 5px; border-radius: 8px; background: rgba(2,6,23,0.78); border: 1px solid #334155; color: #e5e7eb; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .chip.up { border-color: #8a4a1d; color: #fdba74; } .chip.down { border-color: #1d4f8a; color: #93c5fd; } .chip.x { border-color: #475569; color: #cbd5e1; }
+  #fallback { position: fixed; left: 380px; right: 300px; top: 45%; text-align: center; color: var(--text2); font-size: 13px; display: none; }
+
+  /* ---------- House builder ---------- */
+  #builder { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 20; display: none; }
+  #builder.open { display: flex; align-items: stretch; justify-content: center; padding: 18px; }
+  .bd { background: #0f172a; border: 1px solid var(--line2); border-radius: 12px; width: min(1320px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+  .bd-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .bd-head h2 { margin: 0; font-size: 15px; color: var(--accent); flex: 1; }
+  .bd-main { flex: 1; display: grid; grid-template-columns: 1fr 440px; min-height: 0; }
+  .bd-body { overflow-y: auto; padding: 4px 14px 16px; font-size: 12px; }
+  .bd-side { border-left: 1px solid var(--line); padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .bd h4 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+  .bd h4 .cnt { color: var(--text3); font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .bd h4 button { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .bd .help { color: var(--text3); font-size: 10.5px; margin: -2px 0 6px; line-height: 1.4; }
+  .et { width: 100%; border-collapse: collapse; }
+  .et th { text-align: left; color: var(--text3); font-size: 10px; font-weight: 600; padding: 3px 3px; white-space: nowrap; }
+  .et td { padding: 2px 3px; border-top: 1px solid #1a2436; text-align: left; }
+  .et input[type=text] { width: 100%; min-width: 60px; }
+  .et input[type=number] { width: 58px; }
+  .et select { max-width: 130px; }
+  .et .del { padding: 1px 6px; color: #fca5a5; background: transparent; border-color: #3b2a2a; }
+  .qs { display: grid; grid-template-columns: repeat(4, auto); gap: 6px 14px; align-items: center; background: #111b2e; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  .qs label { color: #cbd5e1; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .auto { background: linear-gradient(135deg, rgba(29,78,216,0.16), rgba(17,27,46,0.9)); border: 1px solid #1d4ed8; border-radius: 10px; padding: 10px 12px; }
+  .auto .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .auto .step { font-weight: 650; color: #bfdbfe; margin: 0 0 4px; font-size: 11.5px; }
+  .auto textarea { width: 100%; height: 92px; background: #0b1222; color: var(--text); border: 1px solid #3b4a61; border-radius: 6px; font: 11px/1.35 ui-monospace, Menlo, monospace; padding: 6px; resize: vertical; }
+  .auto .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; margin-top: 6px; }
+  .auto .facts label { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: #cbd5e1; }
+  .auto .facts input[type=number] { width: 64px; }
+  .auto .stat { font-size: 11px; color: var(--text2); line-height: 1.45; margin-top: 5px; min-height: 16px; }
+  .auto .stat b { color: #e5e7eb; } .auto .stat .ok { color: #86efac; } .auto .stat .bad { color: #fca5a5; }
+  .auto a.lk { color: #93c5fd; font-size: 11px; margin-right: 10px; text-decoration: none; border-bottom: 1px dotted #93c5fd; }
+  .envgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 16px; }
+  .envgrid label { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: #cbd5e1; margin: 2px 0; }
+  #planCanvas { width: 100%; height: 380px; background: #0b1222; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  .lvtabs { display: flex; gap: 4px; flex-wrap: wrap; } .lvtabs button.on { background: #1d3a63; border-color: #2563eb; }
+  #warnings { font-size: 11px; line-height: 1.45; } #warnings .w { color: #fcd34d; } #warnings .e { color: #fca5a5; } #warnings .ok { color: #86efac; }
+  .summary { font-size: 11px; color: var(--text2); line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .planlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 10.5px; color: var(--text2); }
+  .planlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="labels"></div>
+<div id="fallback">3D view could not load (it needs an internet connection to fetch three.js).<br>The simulation and all panel readouts still run.</div>
+
+<div id="ui">
+  <h1 id="houseTitle">House Thermosiphon</h1>
+  <div class="sub" id="houseSub">—</div>
+  <div class="row"><button class="primary" id="autoBuildBtn" style="flex:1">🏡 Auto-build from address</button><button id="openBuilder" style="flex:1">🏠 Edit house</button></div>
+
+  <div class="live">
+    <div class="row" style="margin:0 0 4px"><label style="font-weight:650"><input type="checkbox" id="liveChk"> Live: real time + local weather</label><span class="pill" id="liveDot">off</span></div>
+    <div class="row" style="margin:3px 0"><input type="text" id="addr" spellcheck="false" style="flex:1" placeholder="Your home address (street, city, state ZIP)"><button id="addrBtn">Set</button></div>
+    <div id="liveStatus" class="livestat">Type your home address, then press Set.</div>
+  </div>
+
+  <div class="row">
+    <span class="clock" id="clock">14:00</span><span class="pill" id="dayNight">Day</span><span style="flex:1"></span>
+    <select id="speed" title="Simulation speed">
+      <option value="1">1× real time</option><option value="60">60× (1 min/s)</option><option value="300" selected>300× (5 min/s)</option>
+      <option value="900">900× (15 min/s)</option><option value="3600">3600× (1 h/s)</option>
+    </select>
+  </div>
+  <div class="row"><label><input type="checkbox" id="autoSched"> Night setback (−8 °F, 22:00–06:00)<span id="synthNote">, synthetic outdoor swing</span></label></div>
+  <div class="row"><button id="pauseBtn" style="flex:1">❚❚ Pause</button><button id="resetBtn" style="flex:1">↺ Reset temps</button></div>
+  <div class="row"><span>Outdoor temperature</span><span><strong id="outVal">35</strong> °F</span></div>
+  <input type="range" id="outSlider" min="-20" max="95" value="35">
+  <div class="row"><span>Wind</span><span><input type="number" id="windIn" value="6" min="0" step="1" style="width:52px"> mph</span></div>
+  <div class="row"><span>Heater set dial (±2 °F band)</span><span><strong id="tstatVal">74</strong> °F</span></div>
+  <input type="range" id="tstatSlider" min="55" max="85" value="74">
+
+  <div class="burner">
+    <div class="row" style="margin:0"><span id="heaterName">Gas log burner</span><span class="mode" id="heaterState">HIGH</span></div>
+    <div class="meter"><div id="fireBar"></div></div>
+    <div class="row" style="margin:4px 0 0"><span style="color:var(--text2)" id="heaterBtu">—</span><span style="color:var(--text2)" id="heaterSensor">—</span></div>
+  </div>
+
+  <h3>Zones <span style="text-transform:none;letter-spacing:0;color:var(--text3)">(click to inspect)</span></h3>
+  <div id="zones"></div>
+
+  <h3>Last 24 h</h3>
+  <div class="chartwrap"><canvas id="chart"></canvas><div id="chartTip"></div></div>
+  <div class="legend" id="legend"></div>
+
+  <h3>Airflow through floors</h3>
+  <table id="flowTable"><thead><tr><th>Room</th><th>Up ↑</th><th>Down ↓</th><th>Heat in</th></tr></thead><tbody></tbody></table>
+  <div style="color:var(--text3);font-size:10px;margin-top:3px">CFM through registers / returns from the floor below; heat in = BTU/h through all floor openings.</div>
+
+  <h3>Openings &amp; doors</h3>
+  <div class="row"><span>All returns</span><span><button id="retAllOpen">Open</button> <button id="retAllCover">Cover</button></span></div>
+  <div id="ctlOpenings" class="ctlgrid"></div>
+  <div id="ctlDoors" class="ctlgrid"></div>
+
+  <h3>Heat balance (heated rooms, right now)</h3>
+  <div id="balance"></div>
+  <div class="row" style="margin-top:6px"><span>Fuel used today</span><span id="gasToday">—</span></div>
+  <div class="row"><span>At current rate</span><span id="gasRate">—</span></div>
+  <div class="row"><span>Fuel &amp; price</span>
+    <span><select id="fuel"><option value="ng">Natural gas</option><option value="lp">Propane</option></select>
+    <input type="number" id="price" step="0.05" value="1.50" style="width:58px"> <span id="priceUnit">$/therm</span></span></div>
+
+  <details>
+    <summary>How the model works</summary>
+    <ul class="notes">
+      <li><b>Pressure network.</b> Every room and the attic gets a floor-level pressure. Each opening (register, return duct, stair, attic hatch, door, crack) is an orifice whose flow depends on the pressure difference at its height, including the weight of the air inside it. The pressures are solved each step so that mass balances everywhere.</li>
+      <li><b>Return ducts drive the loop.</b> A return that drops toward the floor below holds a column of cool room air. That column is heavier than the warm air beside it, so air circulates: up the registers, down the returns. A bare grille gives only weak two-way exchange.</li>
+      <li><b>Two-way exchange</b> through large openings: Epstein's correlation for floor openings (stairs, registers, hatches) and the neutral-plane formula for doorways.</li>
+      <li><b>Envelope from geometry.</b> Exterior walls are the room edges that touch no other room on the same level. Wall area below grade goes to the ground; exposed ceilings (no room above) go to the attic.</li>
+      <li><b>Attic</b> is a zone of its own. Heat and air reach it through the ceilings (insulation plus bypass leaks such as light fixtures, top plates and hatches). It loses heat through the roof, its soffit and ridge vents, and wind. Sun on the roof warms it: Open-Meteo solar radiation in Live mode, a clear-day curve otherwise. Stack pressure pushes warm room air up through the ceiling leaks and pulls cold outdoor air in at the lowest level.</li>
+      <li><b>Two-node rooms</b> (air plus structure), stratification in the heater room (up to +6 °F at the ceiling at high fire), and a modulating burner with a ±2 °F band.</li>
+      <li><b>Live mode</b> locks the clock to real time in the home's time zone. It drives outdoor temperature, wind and sun from Open-Meteo, and replays the last 48 h on start.</li>
+    </ul>
+  </details>
+</div>
+
+<div id="toolbar">
+  <div class="tb" id="viewBtns">
+    <button data-view="iso" class="on">Iso</button><button data-view="plan">Plan</button><button data-view="section">Section</button>
+    <span style="width:1px;height:18px;background:#334155;margin:0 3px"></span>
+    <select id="levelSel" title="Show level"></select>
+  </div>
+  <div class="tb" id="toggleBtns">
+    <button data-t="explode">Explode</button><button data-t="walls" class="on">Walls</button><button data-t="particles" class="on">Air</button>
+    <button data-t="flowLabels" class="on">Flow labels</button><button data-t="ground" class="on">Ground</button><button data-t="roof" class="on">Attic</button><button data-t="rotate">Orbit</button>
+  </div>
+  <div id="tempKey">Room &amp; air color = temperature
+    <div class="grad"></div><div class="ticks"><span>≤56 °F</span><span>68</span><span>≥80 °F</span></div>
+  </div>
+</div>
+<div id="info"></div>
+
+<!-- ============================ HOUSE BUILDER ============================ -->
+<div id="builder">
+  <div class="bd">
+    <div class="bd-head">
+      <h2>House builder</h2>
+      <button id="bdImport">Import JSON…</button><input type="file" id="bdFile" accept=".json,application/json" style="display:none">
+      <button id="bdExport">Export JSON</button>
+      <button id="bdPreset">Load example house</button>
+      <button id="bdCancel">Cancel</button>
+      <button id="bdApply" class="primary">Apply &amp; simulate</button>
+    </div>
+    <div class="bd-main">
+      <div class="bd-body" id="bdBody">
+        <h4 id="abTop">Auto-build from an address</h4>
+        <div class="auto">
+          <div class="steps">
+            <div>
+              <div class="step">1 · Find the building</div>
+              <div class="row" style="margin:0"><input type="text" id="abAddr" spellcheck="false" style="flex:1" placeholder="Street address, city, state ZIP"><button id="abFind" class="primary">Find</button></div>
+              <div class="stat" id="abFoot">Looks up the real building outline (size, shape, levels, roof) from OpenStreetMap.</div>
+              <canvas id="abMap" style="width:100%;height:170px;display:none;margin-top:6px;background:#0b1222;border:1px solid #273449;border-radius:6px;cursor:pointer;height:210px" title="Click your house"></canvas>
+              <div style="margin-top:6px"><span class="step" style="display:inline">Listing pages: </span><span id="abLinks" style="color:var(--text3);font-size:11px">enter an address first</span></div>
+            </div>
+            <div>
+              <div class="step">2 · Paste listing facts (optional, recommended)</div>
+              <textarea id="abPaste" placeholder="Open the Zillow / Realtor.com / Redfin page, select the facts section (beds, baths, sq ft, year built, stories, basement…), copy it, and paste it here. Anything works — the numbers are picked out automatically."></textarea>
+              <div class="stat" id="abParsed"></div>
+            </div>
+          </div>
+          <div class="facts">
+            <label>Above-grade sq ft <input type="number" id="abSqft" step="10" placeholder="auto"></label>
+            <label>Stories <select id="abStories"><option value="1">1</option><option value="1.5">1½</option><option value="2">2</option><option value="2.5">2½</option><option value="3">3</option></select></label>
+            <label>Basement <select id="abBsmt"><option value="1">Yes</option><option value="0">No (slab/crawl)</option></select></label>
+            <label>Year built <input type="number" id="abYear" step="1" placeholder="1950"></label>
+            <label>Bedrooms <input type="number" id="abBeds" step="1" min="0" placeholder="auto"></label>
+            <label>Bathrooms <input type="number" id="abBaths" step="0.5" min="0" placeholder="auto"></label>
+            <label>Ceiling ht (ft) <input type="number" id="abCeil" step="0.5" value="8"></label>
+            <label>Roof <select id="abRoof"><option value="gable">Gable</option><option value="hip">Hip</option><option value="flat">Flat</option></select></label>
+          </div>
+          <div class="row" style="margin-top:8px"><span class="stat" id="abEra" style="margin:0;flex:1"></span><button id="abBuild" class="primary">3 · Build my house</button></div>
+        </div>
+
+        <h4>Quick start: generate a layout</h4>
+        <div class="help">Enter the basics to generate a full layout: rooms, registers, returns, stairs, doors and windows. Then fine-tune any table below. Generating replaces the current tables.</div>
+        <div class="qs">
+          <label>Heated sq ft <input type="number" id="qsSqft" value="1200" step="50"></label>
+          <label>Levels above grade <input type="number" id="qsLevels" value="1" min="1" max="3" step="1"></label>
+          <label>Rooms per level <input type="number" id="qsRooms" value="5" min="1" max="12" step="1"></label>
+          <label>Ceiling height (ft) <input type="number" id="qsCeil" value="8" step="0.5"></label>
+          <label>Basement <select id="qsBsmt"><option value="1">Yes (heater there)</option><option value="0">No (slab)</option></select></label>
+          <label>Windows (% floor) <input type="number" id="qsWin" value="12" step="1"></label>
+          <label>Returns <select id="qsRet"><option value="half">Every other room</option><option value="all">Every room</option><option value="none">None</option></select></label>
+          <button id="qsGo" class="primary">Generate</button>
+        </div>
+
+        <h4>Levels <span class="cnt" id="cntLevels"></span><button data-add="levels">+ Level</button></h4>
+        <div class="help">Lowest level first. "Below grade" is how many feet of wall are underground (0 for an above-grade floor).</div>
+        <table class="et" id="tLevels"></table>
+
+        <h4>Rooms <span class="cnt" id="cntRooms"></span><button data-add="rooms">+ Room</button></h4>
+        <div class="help">Plan position x, z is the room's top-left (north-west) corner in feet; width runs east (x), depth runs south (z). Rooms that share an edge are treated as neighbors. Every other edge is exterior wall.</div>
+        <table class="et" id="tRooms"></table>
+
+        <h4>Floor openings <span class="cnt" id="cntOpen"></span><button data-add="openings">+ Opening</button></h4>
+        <div class="help"><b>supply</b> = floor register (warm air up) · <b>return</b> = cold-air return; "drop" is how far its duct runs down from the lower ceiling · <b>grille</b> = plain hole · <b>stair</b> = open stairwell · <b>hatch</b> = attic hatch (to "attic"). x, z = center (ft). Size in inches: W runs east–west, L runs north–south; Rot 90° swaps them. A stair climbs along its longer side.</div>
+        <table class="et" id="tOpen"></table>
+
+        <h4>Doors <span class="cnt" id="cntDoors"></span><button data-add="doors">+ Door</button></h4>
+        <div class="help">Between two rooms on the same level. Position = center along the shared wall (ft), or blank for the middle. Undercut = gap under a closed door (in²). "Always open" is for archways.</div>
+        <table class="et" id="tDoors"></table>
+
+        <h4>Heater</h4>
+        <div class="envgrid" id="heaterGrid"></div>
+
+        <h4>Envelope</h4>
+        <div class="envgrid" id="envGrid"></div>
+
+        <h4>Attic &amp; ceiling leakage</h4>
+        <div class="help">Ceiling bypass leakage (light fixtures, top plates, plumbing chases, hatch edges) lets warm room air escape into the attic. Typical: 0.3 (well sealed) – 1.0 (older house) ft² per 1,000 ft² of ceiling. Attic vents are given as 1/ratio of attic floor area (1/300 code minimum; 0 = unvented).</div>
+        <div class="envgrid" id="atticGrid"></div>
+      </div>
+      <div class="bd-side">
+        <div class="lvtabs" id="planTabs"></div>
+        <canvas id="planCanvas"></canvas>
+        <div class="planlegend">
+          <span><i style="background:#f59e0b"></i>supply</span><span><i style="background:#338ced"></i>return</span><span><i style="background:#9ca3af"></i>grille / hatch</span>
+          <span><i style="background:#fbbf24;opacity:.5"></i>stair</span><span><i style="background:#86efac"></i>door</span><span><i style="background:#7dd3fc"></i>window wall</span><span><i style="background:#e76624;border-radius:50%"></i>heater</span>
+        </div>
+        <div class="summary" id="planSummary"></div>
+        <div id="warnings"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ PHYSICS (no DOM) ============================ -->
+<script id="physics">
+(function (global) {
+  const FT = 0.3048, FT2 = 0.09290304, FT3 = 0.0283168, G = 9.81, CP = 1005, PATM = 101325, RAIR = 287.05;
+  const W2BTU = 3.412142, M3S2CFM = 2118.88, UIMP = 5.678, OUT = -1;
+  const F2C = f => (f - 32) * 5 / 9, C2F = c => c * 9 / 5 + 32;
+  const rho = Tc => PATM / (RAIR * (Tc + 273.15));
+  const val = x => (typeof x === "function" ? x() : x);
+  const clone = o => JSON.parse(JSON.stringify(o));
+
+  // Example house: basement with a 33k BTU vent-free gas log + 5-room first floor.
+  const PRESET = {
+    name: "Basement gas log + 5-room Level 1",
+    joist: 0.5,
+    levels: [
+      { id: "B", name: "Basement", height: 7.5, belowGrade: 6 },
+      { id: "L1", name: "Level 1", height: 8, belowGrade: 0 }
+    ],
+    rooms: [
+      { id: "bsmt", name: "Basement", level: "B",  x: -10, z: -8.75, w: 20, d: 17.5, win: 0 },
+      { id: "kt",   name: "Kitchen",  level: "L1", x: -10, z: -8.75, w: 9,  d: 8.5,  win: 12 },
+      { id: "lv",   name: "Living",   level: "L1", x: -10, z: -0.25, w: 9,  d: 9,    win: 24 },
+      { id: "b1",   name: "Bed 1",    level: "L1", x: -1,  z: -8.75, w: 11, d: 7,    win: 12 },
+      { id: "b2",   name: "Bed 2",    level: "L1", x: -1,  z: -1.75, w: 11, d: 6.5,  win: 12 },
+      { id: "bt",   name: "Bath",     level: "L1", x: -1,  z: 4.75,  w: 11, d: 4,    win: 4 }
+    ],
+    openings: [
+      { id: "s_kt", type: "supply", from: "bsmt", to: "kt", x: -4.5, z: -3.2, wIn: 12, hIn: 8, rot: 0, drop: 0 },
+      { id: "s_lv", type: "supply", from: "bsmt", to: "lv", x: -4.5, z: 3.8,  wIn: 12, hIn: 8, rot: 0, drop: 0 },
+      { id: "s_b1", type: "supply", from: "bsmt", to: "b1", x: 3.0,  z: -5.0, wIn: 12, hIn: 8, rot: 0, drop: 0 },
+      { id: "s_b2", type: "supply", from: "bsmt", to: "b2", x: 3.0,  z: 1.6,  wIn: 12, hIn: 8, rot: 0, drop: 0 },
+      { id: "s_bt", type: "supply", from: "bsmt", to: "bt", x: 2.0,  z: 6.9,  wIn: 12, hIn: 8, rot: 0, drop: 0 },
+      { id: "r_lv", type: "return", from: "bsmt", to: "lv", x: -8.6, z: 7.4,  wIn: 30, hIn: 10, rot: 0,  drop: 6.5 },
+      { id: "r_b1", type: "return", from: "bsmt", to: "b1", x: 8.6,  z: -7.6, wIn: 24, hIn: 10, rot: 90, drop: 6.5 },
+      { id: "r_b2", type: "return", from: "bsmt", to: "b2", x: 8.6,  z: 3.4,  wIn: 24, hIn: 10, rot: 90, drop: 6.5 },
+      { id: "st",   type: "stair",  from: "bsmt", to: "kt", x: -8.25, z: -5.5, wIn: 36, hIn: 72, rot: 0, drop: 0, closedFt2: 0.3 }
+    ],
+    doors: [
+      { id: "d_ktlv1", a: "kt", b: "lv", w: 3.43, h: 7,    pos: -7.4, open: true, always: true, undercutIn2: 23 },
+      { id: "d_ktlv2", a: "kt", b: "lv", w: 3,    h: 6.67, pos: -3.0, open: true, undercutIn2: 23 },
+      { id: "d_b1",    a: "kt", b: "b1", w: 3,    h: 6.67, pos: -3.2, open: true, undercutIn2: 23 },
+      { id: "d_b2",    a: "lv", b: "b2", w: 3,    h: 6.67, pos: 1.4,  open: true, undercutIn2: 23 },
+      { id: "d_bt",    a: "lv", b: "bt", w: 2.7,  h: 6.67, pos: 6.6,  open: true, undercutIn2: 23 }
+    ],
+    heater: { room: "bsmt", name: "Gas log (vent-free)", maxBTU: 33000, pilotBTU: 1000, minMod: 0.5, wall: "N", pos: 4.0 },
+    envelope: { wallR: 13, winU: 0.5, bsmtWallR: 10, slabU: 0.06, groundF: 50, leakMult: 1.0, baseACH: 0.10, wallLeak: 0.25, rimLeak: 0.25 },
+    attic: { enabled: true, ceilR: 30, ceilLeak: 0.6, ridge: 6, ventRatio: 300, roofU: 0.5, windACH: 1.5, solarAbs: 0.25, solarPeak: 300 }
+  };
+
+  const ov1 = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+  const interArea = (r, s) => ov1(r.x, r.x + r.w, s.x, s.x + s.w) * ov1(r.z, r.z + r.d, s.z, s.z + s.d);
+
+  // Room edges with shared (interior) and exterior segments. N = min z, S = max z, W = min x, E = max x.
+  function roomEdges(r, same) {
+    const E = [
+      { side: "N", fixed: "z", at: r.z,       from: r.x, to: r.x + r.w },
+      { side: "S", fixed: "z", at: r.z + r.d, from: r.x, to: r.x + r.w },
+      { side: "W", fixed: "x", at: r.x,       from: r.z, to: r.z + r.d },
+      { side: "E", fixed: "x", at: r.x + r.w, from: r.z, to: r.z + r.d }];
+    const tol = 0.6;
+    for (const e of E) {
+      const sh = [];
+      for (const o of same) {
+        if (o === r) continue;
+        let opp, a0, a1;
+        if (e.side === "N") { opp = o.z + o.d; a0 = o.x; a1 = o.x + o.w; }
+        if (e.side === "S") { opp = o.z;       a0 = o.x; a1 = o.x + o.w; }
+        if (e.side === "W") { opp = o.x + o.w; a0 = o.z; a1 = o.z + o.d; }
+        if (e.side === "E") { opp = o.x;       a0 = o.z; a1 = o.z + o.d; }
+        if (Math.abs(opp - e.at) > tol) continue;
+        const a = Math.max(e.from, a0), b = Math.min(e.to, a1);
+        if (b > a + 0.05) sh.push([a, b, o.id]);
+      }
+      sh.sort((p, q) => p[0] - q[0]);
+      const merged = []; for (const s of sh) { const c = merged[merged.length - 1]; if (c && s[0] <= c[1]) c[1] = Math.max(c[1], s[1]); else merged.push([s[0], s[1]]); }
+      e.neighbors = sh; e.len = e.to - e.from;
+      e.extSegs = []; let p = e.from;
+      for (const s of merged) { if (s[0] > p + 0.01) e.extSegs.push([p, s[0]]); p = Math.max(p, s[1]); }
+      if (e.to > p + 0.01) e.extSegs.push([p, e.to]);
+      e.ext = e.extSegs.reduce((t, s) => t + s[1] - s[0], 0);
+    }
+    return E;
+  }
+
+  // Shared wall between two rooms on the same level → { axis: 'x'|'z', at, from, to }
+  function sharedWall(a, b) {
+    const tol = 0.6;
+    if (Math.abs(a.x + a.w - b.x) < tol || Math.abs(b.x + b.w - a.x) < tol) {
+      const at = Math.abs(a.x + a.w - b.x) < tol ? (a.x + a.w + b.x) / 2 : (b.x + b.w + a.x) / 2;
+      const f = Math.max(a.z, b.z), t = Math.min(a.z + a.d, b.z + b.d); if (t > f + 0.5) return { axis: "x", at, from: f, to: t };
+    }
+    if (Math.abs(a.z + a.d - b.z) < tol || Math.abs(b.z + b.d - a.z) < tol) {
+      const at = Math.abs(a.z + a.d - b.z) < tol ? (a.z + a.d + b.z) / 2 : (b.z + b.d + a.z) / 2;
+      const f = Math.max(a.x, b.x), t = Math.min(a.x + a.w, b.x + b.w); if (t > f + 0.5) return { axis: "z", at, from: f, to: t };
+    }
+    return null;
+  }
+
+  function openingRect(o) {   // plan rectangle (ft) of a floor opening
+    const a = o.wIn / 12, b = o.hIn / 12, sx = o.rot === 90 ? b : a, sz = o.rot === 90 ? a : b;
+    return { x0: o.x - sx / 2, x1: o.x + sx / 2, z0: o.z - sz / 2, z1: o.z + sz / 2, sx, sz, ft2: a * b };
+  }
+
+  function gauss(A, b) {
+    const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      const d = M[c][c] || 1e-12;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / d; if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map((r, i) => r[n] / (r[i] || 1e-12));
+  }
+
+  // Validate a config: returns { errors: [], warnings: [] }
+  function validate(cfg) {
+    const errors = [], warnings = [];
+    const lv = new Set(cfg.levels.map(l => l.id)), rm = new Map(cfg.rooms.map(r => [r.id, r]));
+    if (!cfg.levels.length) errors.push("Add at least one level.");
+    if (!cfg.rooms.length) errors.push("Add at least one room.");
+    const ids = new Set();
+    for (const r of cfg.rooms) {
+      if (ids.has(r.id)) errors.push(`Duplicate room id "${r.id}".`); ids.add(r.id);
+      if (!lv.has(r.level)) errors.push(`Room "${r.name}" is on unknown level "${r.level}".`);
+      if (!(r.w > 0 && r.d > 0)) errors.push(`Room "${r.name}" needs a positive width and depth.`);
+    }
+    for (let i = 0; i < cfg.rooms.length; i++) for (let j = i + 1; j < cfg.rooms.length; j++) {
+      const a = cfg.rooms[i], b = cfg.rooms[j];
+      if (a.level === b.level && interArea(a, b) > 1) warnings.push(`"${a.name}" and "${b.name}" overlap by ${interArea(a, b).toFixed(0)} ft².`);
+    }
+    const lvIndex = id => cfg.levels.findIndex(l => l.id === id);
+    for (const o of cfg.openings) {
+      const A = rm.get(o.from), B = o.to === "attic" ? null : rm.get(o.to);
+      if (!A) { errors.push(`Opening "${o.id}": unknown lower room "${o.from}".`); continue; }
+      if (o.to !== "attic" && !B) { errors.push(`Opening "${o.id}": unknown upper room "${o.to}".`); continue; }
+      if (o.to === "attic" && !(cfg.attic && cfg.attic.enabled)) warnings.push(`Opening "${o.id}" goes to the attic but the attic is turned off.`);
+      if (B && lvIndex(B.level) <= lvIndex(A.level)) errors.push(`Opening "${o.id}": "${B.name}" must be on a higher level than "${A.name}".`);
+      const R0 = openingRect(o), inside = (r) => R0.x0 >= r.x - 0.05 && R0.x1 <= r.x + r.w + 0.05 && R0.z0 >= r.z - 0.05 && R0.z1 <= r.z + r.d + 0.05;
+      if (!inside(A)) warnings.push(`Opening "${o.id}" (${o.x}, ${o.z}) doesn't fit inside "${A.name}".`);
+      if (B && !inside(B)) warnings.push(`Opening "${o.id}" (${o.x}, ${o.z}) doesn't fit inside "${B.name}".`);
+      if (o.type === "return" && A && o.drop > lvHeight(cfg, A.level) - 0.5) warnings.push(`Return "${o.id}": drop is taller than the room below; it will be capped.`);
+      if (!(o.wIn > 0 && o.hIn > 0)) errors.push(`Opening "${o.id}" needs a size.`);
+    }
+    for (const d of cfg.doors) {
+      const A = rm.get(d.a), B = rm.get(d.b);
+      if (!A || !B) { errors.push(`Door "${d.id}": unknown room.`); continue; }
+      if (A.level !== B.level) { errors.push(`Door "${d.id}": "${A.name}" and "${B.name}" are on different levels — use a floor opening.`); continue; }
+      const sw = sharedWall(A, B);
+      if (!sw) warnings.push(`Door "${d.id}": "${A.name}" and "${B.name}" don't share a wall — the door still works in the model but can't be drawn.`);
+      else if (sw.to - sw.from < d.w - 0.05) warnings.push(`Door "${d.id}" (${d.w} ft) is wider than the shared wall (${(sw.to - sw.from).toFixed(1)} ft).`);
+    }
+    if (!rm.get(cfg.heater.room)) errors.push(`The heater room "${cfg.heater.room}" doesn't exist.`);
+    return { errors, warnings };
+  }
+  function lvHeight(cfg, id) { const l = cfg.levels.find(q => q.id === id); return l ? l.height : 8; }
+
+  // Generate a starting layout from a few numbers
+  function generate({ sqft, levels, roomsPer, ceil, basement, winPct, returns }) {
+    const nL = Math.max(1, Math.min(3, Math.round(levels))), nR = Math.max(1, Math.min(12, Math.round(roomsPer)));
+    const A = sqft / nL, W = Math.round(Math.sqrt(A * 1.3) * 2) / 2, D = Math.round(A / W * 2) / 2;
+    const x0 = -W / 2, z0 = -D / 2;
+    const cfg = clone(PRESET); cfg.name = `${Math.round(W * D * nL)} ft² · ${nL} level${nL > 1 ? "s" : ""}${basement ? " + basement" : ""}`;
+    cfg.levels = []; cfg.rooms = []; cfg.openings = []; cfg.doors = [];
+    if (basement) {
+      cfg.levels.push({ id: "B", name: "Basement", height: 7.5, belowGrade: 6 });
+      cfg.rooms.push({ id: "bsmt", name: "Basement", level: "B", x: x0, z: z0, w: W, d: D, win: 0 });
+    }
+    const names1 = ["Kitchen", "Living", "Bed 1", "Bed 2", "Bath", "Dining", "Bed 3", "Office", "Laundry", "Den", "Bed 4", "Hall"];
+    const names2 = ["Landing", "Bed A", "Bed B", "Bath 2", "Bed C", "Bed D", "Office 2", "Bonus", "Closet", "Bed E", "Study", "Loft"];
+    for (let L = 1; L <= nL; L++) {
+      const id = "L" + L; cfg.levels.push({ id, name: "Level " + L, height: ceil, belowGrade: 0 });
+      const cols = Math.ceil(Math.sqrt(nR * W / D)), rows = Math.ceil(nR / cols);
+      let k = 0;
+      for (let r = 0; r < rows; r++) {
+        const inRow = Math.min(cols, nR - k), rw = W / inRow, rd = D / rows;
+        for (let c = 0; c < inRow; c++, k++) {
+          const nm = (L === 1 ? names1 : names2)[k] || `Room ${L}.${k + 1}`;
+          cfg.rooms.push({ id: `r${L}_${k + 1}`, name: nL > 1 && L > 1 ? nm : nm, level: id,
+            x: +(x0 + c * rw).toFixed(2), z: +(z0 + r * rd).toFixed(2), w: +rw.toFixed(2), d: +rd.toFixed(2), win: 0 });
+        }
+      }
+    }
+    // windows: % of floor area, scaled by how much exterior wall the room has
+    const byLevel = id => cfg.rooms.filter(r => r.level === id);
+    for (const r of cfg.rooms) {
+      const lvl = cfg.levels.find(l => l.id === r.level); if (lvl.belowGrade > 0) continue;
+      const ext = roomEdges(r, byLevel(r.level)).reduce((t, e) => t + e.ext, 0);
+      r.win = ext > 0 ? Math.round(r.w * r.d * winPct / 100) : 0;
+    }
+    // heater
+    const hRoom = basement ? cfg.rooms[0] : cfg.rooms.find(r => r.level === "L1");
+    cfg.heater.room = hRoom.id; cfg.heater.wall = "N"; cfg.heater.pos = +(hRoom.x + hRoom.w * 0.6).toFixed(1);
+    // openings between consecutive levels: a register in each upper room, from the room directly below
+    const lvIds = cfg.levels.map(l => l.id);
+    for (let li = 1; li < lvIds.length; li++) {
+      const lower = byLevel(lvIds[li - 1]), upper = byLevel(lvIds[li]);
+      upper.forEach((u, k) => {
+        const cx = u.x + u.w * 0.55, cz = u.z + u.d * 0.45;
+        const below = lower.find(r => cx >= r.x && cx <= r.x + r.w && cz >= r.z && cz <= r.z + r.d) || lower[0];
+        const isB = below.id === "bsmt";
+        cfg.openings.push({ id: `s_${u.id}`, type: isB ? "supply" : "grille", from: below.id, to: u.id, x: +cx.toFixed(1), z: +cz.toFixed(1), wIn: 12, hIn: 8, rot: 0, drop: 0 });
+        if (isB && (returns === "all" || (returns === "half" && k % 2 === 1))) {
+          const rx = u.x + u.w - 1.2, rz = u.z + 1.2, rb = lower.find(r => rx >= r.x && rx <= r.x + r.w && rz >= r.z && rz <= r.z + r.d) || below;
+          cfg.openings.push({ id: `r_${u.id}`, type: "return", from: rb.id, to: u.id, x: +rx.toFixed(1), z: +rz.toFixed(1), wIn: 24, hIn: 10, rot: 90, drop: 6.5 });
+        }
+      });
+      // stairwell in the first room of the upper level, near its west wall
+      const u0 = upper[0], sx = u0.x + 1.75, sz = u0.z + Math.min(u0.d - 0.5, 4);
+      const b0 = lower.find(r => sx >= r.x && sx <= r.x + r.w && sz >= r.z && sz <= r.z + r.d) || lower[0];
+      cfg.openings.push({ id: `st${li}`, type: "stair", from: b0.id, to: u0.id, x: +sx.toFixed(1), z: +sz.toFixed(1), wIn: 36, hIn: 84, rot: 0, drop: 0, closedFt2: 0.3 });
+    }
+    // doors: spanning tree over room adjacency on each level (BFS from the first room)
+    for (const id of lvIds) {
+      const rs = byLevel(id); if (rs.length < 2) continue;
+      const seen = new Set([rs[0].id]), q = [rs[0]];
+      while (q.length) {
+        const a = q.shift();
+        for (const b of rs) {
+          if (seen.has(b.id)) continue;
+          const sw = sharedWall(a, b); if (!sw || sw.to - sw.from < 3.2) continue;
+          seen.add(b.id); q.push(b);
+          cfg.doors.push({ id: `d_${a.id}_${b.id}`, a: a.id, b: b.id, w: 3, h: Math.min(6.67, ceil - 0.5), pos: +((sw.from + sw.to) / 2).toFixed(1), open: true, undercutIn2: 23 });
+        }
+      }
+    }
+    return cfg;
+  }
+
+  class HouseModel {
+    constructor(cfg) {
+      this.cfg = clone(cfg);
+      this.ctl = { outF: 35, setF: 74, auto: false, windMph: 6, sunWm2: null, open: {}, doorOpen: {} };
+      this.clockRef = null; this.outdoorFn = null; this.windFn = null; this.sunFn = null;
+      this.build();
+      this.reset();
+    }
+
+    build() {
+      const cfg = this.cfg, L = cfg.levels, j = cfg.joist ?? 0.5;
+      let y = 0; L.forEach((lv, i) => { lv._floor = y; y += lv.height + j; });
+      const li = id => L.findIndex(l => l.id === id);
+      this.zones = cfg.rooms.map(r => {
+        const k = li(r.level), lv = L[k];
+        return { kind: "room", id: r.id, name: r.name, li: k, floor: lv._floor, height: lv.height, area: r.w * r.d, r,
+                 x0: r.x, x1: r.x + r.w, z0: r.z, z1: r.z + r.d };
+      });
+      const rooms = this.zones;
+      for (const z of rooms) {
+        const same = cfg.rooms.filter(o => o.level === z.r.level), upper = L[z.li + 1] ? cfg.rooms.filter(o => o.level === L[z.li + 1].id) : [];
+        z.edges = roomEdges(z.r, same);
+        z.extLen = z.edges.reduce((t, e) => t + e.ext, 0);
+        const bg = L[z.li].belowGrade || 0;
+        z.hBelow = Math.min(z.height, Math.max(0, bg)); z.hAbove = z.height - z.hBelow;
+        z.wallAbove = z.extLen * z.hAbove; z.wallBelow = z.extLen * z.hBelow;
+        z.win = Math.min(z.r.win || 0, z.wallAbove * 0.6);
+        z.ceilExposed = Math.max(0, z.area - upper.reduce((t, o) => t + interArea(z.r, o), 0));
+        z.heavy = z.li === 0 && bg > 0;
+        z.slab = z.li === 0;
+      }
+      const at = cfg.attic || {};
+      const ceilSum = rooms.reduce((t, z) => t + z.ceilExposed, 0);
+      this.atticIdx = -1;
+      if (at.enabled && ceilSum > 1) {
+        const top = rooms.filter(z => z.ceilExposed > 0.5);
+        const topY = Math.max(...top.map(z => z.floor + z.height));
+        const tl = Math.max(...rooms.map(z => z.li)), tr = rooms.filter(z => z.li === tl);
+        this.zones.push({ kind: "attic", id: "attic", name: "Attic", li: L.length, floor: topY + j, height: Math.max(1, at.ridge), area: ceilSum,
+          x0: Math.min(...tr.map(z => z.x0)), x1: Math.max(...tr.map(z => z.x1)), z0: Math.min(...tr.map(z => z.z0)), z1: Math.max(...tr.map(z => z.z1)) });
+        this.atticIdx = this.zones.length - 1;
+      }
+      this.heaterIdx = Math.max(0, rooms.findIndex(z => z.id === cfg.heater.room));
+      this.nLevels = L.length;
+      // controls
+      for (const o of cfg.openings) if (!(o.id in this.ctl.open)) this.ctl.open[o.id] = o.state ?? 1;
+      for (const d of cfg.doors) if (!(d.id in this.ctl.doorOpen)) this.ctl.doorOpen[d.id] = d.always ? true : d.open !== false;
+      this.links = this.buildLinks();
+    }
+
+    buildLinks() {
+      const cfg = this.cfg, env = cfg.envelope, at = cfg.attic || {}, c = this.ctl, L = [];
+      const zi = id => id === "attic" ? this.atticIdx : this.zones.findIndex(z => z.id === id);
+      for (const o of cfg.openings) {
+        const a = zi(o.from), b = zi(o.to); if (a < 0 || b < 0) continue;
+        const A = this.zones[a], B = this.zones[b], rect = openingRect(o);
+        const ceilA = A.floor + A.height;
+        const closedFt2 = o.closedFt2 ?? 0;
+        const area = () => { const s = c.open[o.id]; return s > 0 ? rect.ft2 * s : closedFt2; };
+        let ha = ceilA, duct = "aTop", exch = "horiz", Cx = 0.055;
+        if (o.type === "return") {
+          const drop = Math.max(0, Math.min(o.drop || 0, A.height - 0.5));
+          ha = ceilA - drop; duct = "bFloor"; exch = drop > 0.5 ? null : "horiz";
+        }
+        if (o.type === "stair") Cx = 0.10;
+        L.push({ kind: o.type, id: o.id, o, a, b, A: area, ha, hb: B.floor, duct, exch: () => (area() > 0.9 || o.type !== "stair" ? exch : null), Cx, rect });
+      }
+      for (const d of cfg.doors) {
+        const a = zi(d.a), b = zi(d.b); if (a < 0 || b < 0) continue;
+        const fl = this.zones[a].floor, full = d.w * d.h, under = (d.undercutIn2 ?? 23) / 144;
+        const isOpen = () => d.always || c.doorOpen[d.id];
+        L.push({ kind: "door", id: d.id, d, a, b, A: () => (isOpen() ? full : under), ha: () => fl + (isOpen() ? d.h / 2 : 0.05), hb: () => fl + (isOpen() ? d.h / 2 : 0.05),
+                 duct: "aTop", exch: () => (isOpen() ? "door" : null), H: d.h });
+      }
+      // envelope leaks
+      for (let i = 0; i < this.zones.length; i++) {
+        const z = this.zones[i]; if (z.kind !== "room") continue;
+        if (z.heavy) {
+          if (z.extLen > 0 && z.hAbove > 0.3) L.push({ kind: "rim", a: i, b: OUT, A: () => env.rimLeak / 100 * z.extLen * env.leakMult, ha: z.floor + z.height - 0.5, hb: z.floor + z.height - 0.5, duct: "aTop" });
+        } else if (z.wallAbove > 1) {
+          L.push({ kind: "wallLeak", a: i, b: OUT, A: () => env.wallLeak / 1000 * z.wallAbove * env.leakMult, ha: z.floor + 1, hb: z.floor + 1, duct: "aTop" });
+        }
+        if (z.ceilExposed > 0.5) {
+          const tgt = this.atticIdx >= 0 ? this.atticIdx : OUT, hb = tgt === OUT ? z.floor + z.height : this.zones[tgt].floor;
+          L.push({ kind: "ceilLeak", a: i, b: tgt, A: () => (at.ceilLeak ?? 0.6) / 1000 * z.ceilExposed * env.leakMult, ha: z.floor + z.height - 0.1, hb, duct: "aTop" });
+        }
+      }
+      if (this.atticIdx >= 0) {
+        const z = this.zones[this.atticIdx], i = this.atticIdx;
+        const vent = () => (at.ventRatio > 0 ? z.area / at.ventRatio / 2 : 0);
+        L.push({ kind: "soffit", a: i, b: OUT, A: vent, ha: z.floor + 0.3, hb: z.floor + 0.3, duct: "aTop" });
+        L.push({ kind: "ridge", a: i, b: OUT, A: vent, ha: z.floor + z.height - 0.3, hb: z.floor + z.height - 0.3, duct: "aTop" });
+        L.push({ kind: "atticLeak", a: i, b: OUT, A: () => 0.0002 * z.area, ha: z.floor + z.height * 0.5, hb: z.floor + z.height * 0.5, duct: "aTop" });
+      }
+      return L;
+    }
+
+    reset() {
+      const n = this.zones.length;
+      this.t = 0;
+      this.T = this.zones.map((z, i) => F2C(z.kind === "attic" ? this.ctl.outF : (i === this.heaterIdx ? 64 : 60)));
+      this.Tm = this.T.slice();
+      this.P = this.zones.map(z => -1.27 * G * z.floor * FT);
+      this.strat = new Array(n).fill(0.6);
+      this.fire = 1; this.on = true;
+      this.gasToday = 0; this.day = 0;
+      this.dTdt = new Array(n).fill(0);
+      this.Tout = F2C(this.ctl.outF); this.rhoOut = rho(this.Tout);
+      this.stats = null;
+      this.solveNetwork();
+    }
+
+    absMs() { return this.clockRef ? this.clockRef.epochMs + this.t * 1000 : null; }
+    hour() {
+      if (!this.clockRef) return (14 + this.t / 3600) % 24;
+      return (((this.absMs() + this.clockRef.offsetSec * 1000) / 3.6e6) % 24 + 24) % 24;
+    }
+    dayNum() {
+      if (!this.clockRef) return Math.floor((14 + this.t / 3600) / 24) + 1;
+      const off = this.clockRef.offsetSec * 1000;
+      return Math.floor((this.absMs() + off) / 8.64e7) - Math.floor((this.clockRef.epochMs + off) / 8.64e7) + 1;
+    }
+
+    tAt(i, h) {
+      if (i === OUT) return this.Tout;
+      const z = this.zones[i], f = Math.max(0, Math.min(1, (h - z.floor) / z.height));
+      return this.T[i] + this.strat[i] * (2 * f - 1);
+    }
+    pAt(i, h) {
+      if (i === OUT) return -this.rhoOut * G * h * FT;
+      const z = this.zones[i], dz = h - z.floor;
+      return this.P[i] - rho(this.tAt(i, z.floor + dz / 2)) * G * dz * FT;
+    }
+    linkDP(l) {
+      const ha = val(l.ha), hb = val(l.hb);
+      const Td = l.duct === "bFloor" ? this.tAt(l.b, hb) : this.tAt(l.a, ha);
+      return this.pAt(l.a, ha) - rho(Td) * G * (hb - ha) * FT - this.pAt(l.b, hb);
+    }
+
+    // Evaluate mass residuals (and Jacobian) for zone pressures P
+    evalNet(P, wantJ) {
+      const n = this.zones.length, Cd = 0.6, d0 = 0.002, Psave = this.P;
+      this.P = P;
+      const F = new Array(n).fill(0), J = wantJ ? Array.from({ length: n }, () => new Array(n).fill(0)) : null;
+      for (const l of this.links) {
+        const A = val(l.A) * FT2;
+        if (A <= 0) { l.m = 0; l.dP = 0; continue; }
+        const dP = this.linkDP(l);
+        const rUp = rho(dP >= 0 ? this.tAt(l.a, val(l.ha)) : this.tAt(l.b, val(l.hb)));
+        const k0 = Cd * A * Math.sqrt(2 * rUp), ad = Math.abs(dP);
+        let m, k;
+        if (ad < d0) { k = k0 * Math.sqrt(d0) / d0; m = k * dP; } else { m = Math.sign(dP) * k0 * Math.sqrt(ad); k = 0.5 * k0 / Math.sqrt(ad); }
+        l.m = m; l.dP = dP; l.rhoUp = rUp;
+        if (l.a !== OUT) { F[l.a] -= m; if (J) { J[l.a][l.a] -= k; if (l.b !== OUT) J[l.a][l.b] += k; } }
+        if (l.b !== OUT) { F[l.b] += m; if (J) { J[l.b][l.b] -= k; if (l.a !== OUT) J[l.b][l.a] += k; } }
+      }
+      this.P = Psave;
+      let maxF = 0; for (const f of F) maxF = Math.max(maxF, Math.abs(f));
+      return { F, J, maxF };
+    }
+
+    // Newton–Raphson with backtracking line search (plain Newton oscillates ±x on square-root orifice laws near zero flow)
+    solveNetwork() {
+      const n = this.zones.length;
+      let P = this.P.slice(), cur = this.evalNet(P, true);
+      for (let it = 0; it < 60 && cur.maxF >= 1e-7; it++) {
+        const d = gauss(cur.J, cur.F.map(v => -v)).map(v => Math.max(-5, Math.min(5, v)));
+        let lam = 1, next = null, Pt = null;
+        for (let ls = 0; ls < 12; ls++) {
+          Pt = P.map((p, i) => p + lam * d[i]);
+          next = this.evalNet(Pt, true);
+          if (next.maxF < cur.maxF * (1 - 0.1 * lam) || next.maxF < 1e-7) break;
+          lam *= 0.5;
+        }
+        P = Pt; cur = next;
+      }
+      this.P = P; this.evalNet(P, false);   // leave link flows consistent with the final pressures
+      this.residual = cur.maxF;
+    }
+
+    derived() {
+      const env = this.cfg.envelope, at = this.cfg.attic || {};
+      return this.zones.map((z, i) => {
+        const Am2 = z.area * FT2;
+        if (z.kind === "attic") {
+          const V = z.area * z.height / 2 * FT3;
+          return { V, Cair: rho(this.T[i]) * V * CP, Cm: 15e3 * Am2, hA: 4 * Am2 * 2, UAroof: z.area * 1.15 * FT2 * (at.roofU ?? 0.5) * UIMP, roofA: z.area * 1.15 * FT2 };
+        }
+        const V = z.area * z.height * FT3, wr = z.heavy ? env.bsmtWallR : env.wallR;
+        return { V, Cair: rho(this.T[i]) * V * CP,
+          Cm: (z.heavy ? 150e3 : 60e3) * Am2, hA: (z.heavy ? 5 * 2.4 : 6 * 3) * Am2,
+          UAwall: Math.max(0, z.wallAbove - z.win) * FT2 * UIMP / wr, UAwin: z.win * FT2 * env.winU * UIMP,
+          UAground: z.wallBelow * FT2 * UIMP / env.bsmtWallR, UAslab: z.slab ? Am2 * env.slabU * UIMP : 0,
+          UAceil: z.ceilExposed * FT2 * UIMP / (at.ceilR || 30) };
+      });
+    }
+
+    sun(hour) {
+      if (this.sunFn) return Math.max(0, this.sunFn(this.absMs()) || 0);
+      const peak = (this.cfg.attic && this.cfg.attic.solarPeak) ?? 300;
+      return hour > 7 && hour < 17 ? peak * Math.sin(Math.PI * (hour - 7) / 10) : 0;
+    }
+
+    step(dt) { let left = dt; while (left > 1e-9) { const h = Math.min(5, left); this._sub(h); left -= h; } }
+
+    _sub(dt) {
+      const cfg = this.cfg, env = cfg.envelope, at = cfg.attic || {}, hcfg = cfg.heater, c = this.ctl, n = this.zones.length, H = this.heaterIdx;
+      this.t += dt;
+      const hour = this.hour();
+      if (this.outdoorFn) { const ms = this.absMs(); c.outF = this.outdoorFn(ms); if (this.windFn) c.windMph = this.windFn(ms); }
+      else if (c.auto) c.outF = Math.round(33.5 + 8.5 * Math.cos(2 * Math.PI * (hour - 13) / 24));
+      const baseSet = c.baseSetF ?? c.setF;
+      if (c.auto) { if (c.baseSetF == null) c.baseSetF = c.setF; c.setF = (hour >= 22 || hour < 6) ? c.baseSetF - 8 : c.baseSetF; }
+      else if (c.baseSetF != null) { c.setF = c.baseSetF; c.baseSetF = null; }
+      this.Tout = F2C(c.outF); this.rhoOut = rho(this.Tout);
+      const Tg = F2C(env.groundF);
+
+      // Burner
+      const tF = C2F(this.T[H]);
+      if (this.on && tF > c.setF + 2) this.on = false; else if (!this.on && tF < c.setF - 1) this.on = true;
+      const target = this.on ? Math.max(hcfg.minMod, Math.min(1, (c.setF + 2 - tF) / 2.5)) : 0;
+      this.fire += (target - this.fire) * Math.min(1, dt / 45);
+      if (!this.on && this.fire < 0.02) this.fire = 0;
+      const QhW = Math.max(hcfg.pilotBTU, this.fire * hcfg.maxBTU) / W2BTU;
+
+      for (let i = 0; i < n; i++) this.strat[i] = this.zones[i].kind === "attic" ? 1.0 : 0.6;
+      this.strat[H] = 0.4 + 3.0 * this.fire;
+
+      this.solveNetwork();
+      const D = this.derived(), T0 = this.T.slice(), Tm = this.Tm.slice();
+      const heated = i => i !== OUT && this.zones[i].kind === "room";
+      const dE = new Array(n).fill(0);
+      const loss = { walls: 0, windows: 0, ceilings: 0, infil: 0, ground: 0 };
+      const fromBelow = new Array(n).fill(0);
+      let atticVent = 0;
+
+      for (const l of this.links) {
+        const A = val(l.A) * FT2; l.qB = 0; l.Qx = 0;
+        if (A <= 0) continue;
+        const ha = val(l.ha), hb = val(l.hb), m = l.m;
+        let src, dst, mm, Ts;
+        if (m >= 0) { src = l.a; dst = l.b; mm = m; Ts = this.tAt(l.a, ha); } else { src = l.b; dst = l.a; mm = -m; Ts = this.tAt(l.b, hb); }
+        if (mm > 0) {
+          if (dst !== OUT) { const q = mm * CP * (Ts - T0[dst]); dE[dst] += q; if (dst === l.b) l.qB += q; }
+          if (src !== OUT) { const q = mm * CP * (Ts - T0[src]); dE[src] -= q; if (src === l.b) l.qB -= q; }
+          // heated-space air loss: enthalpy leaving heated rooms minus entering, referenced to outdoor
+          if (heated(src) && !heated(dst)) loss.infil += mm * CP * (Ts - this.Tout);
+          if (!heated(src) && heated(dst)) loss.infil -= mm * CP * (Ts - this.Tout);
+          if (src === this.atticIdx && dst === OUT) atticVent += mm * CP * (Ts - this.Tout);
+        }
+        const ex = val(l.exch);
+        if (ex && l.b !== OUT) {
+          let Q = 0, Ta, Tb;
+          if (ex === "horiz") {
+            Ta = this.tAt(l.a, ha); Tb = this.tAt(l.b, hb);
+            const dT = Ta - Tb;
+            if (dT > 0) Q = l.Cx * A * Math.sqrt(G * Math.sqrt(A) * dT / (0.5 * (Ta + Tb) + 273.15));
+          } else {
+            Ta = T0[l.a]; Tb = T0[l.b];
+            const Hm = l.H * FT, W = A / Hm, dT = Math.abs(Ta - Tb);
+            Q = (0.6 / 3) * W * Math.pow(Hm, 1.5) * Math.sqrt(G * dT / (0.5 * (Ta + Tb) + 273.15));
+          }
+          Q = Math.max(0, Q - Math.abs(m) / 1.2);
+          const qx = 1.2 * Q * CP * (Ta - Tb);
+          dE[l.b] += qx; dE[l.a] -= qx; l.qB += qx; l.Qx = Q;
+          if (heated(l.a) && !heated(l.b)) loss.infil += qx; else if (!heated(l.a) && heated(l.b)) loss.infil -= qx;
+        }
+        if (l.a !== OUT && l.b !== OUT && this.zones[l.b].li > this.zones[l.a].li && l.kind !== "ceilLeak" && l.kind !== "door") fromBelow[l.b] += l.qB;
+      }
+
+      const wind = Math.max(0.25, c.windMph / 6), I = this.sun(hour);
+      let roofLoss = 0, solar = 0;
+      for (let i = 0; i < n; i++) {
+        const z = this.zones[i], d = D[i], T = T0[i];
+        const qm = d.hA * (Tm[i] - T); dE[i] += qm; let dTm = -qm;
+        if (z.kind === "attic") {
+          const ach = (at.ventRatio > 0 ? (at.windACH ?? 1.5) : 0.2) * wind;
+          const qa = ach * d.V * rho(T) / 3600 * CP * (this.Tout - T); dE[i] += qa; atticVent -= qa;
+          const qr = d.UAroof * (this.Tout - T); dE[i] += qr; roofLoss -= qr;
+          const qs = (at.solarAbs ?? 0.35) * I * d.roofA; dE[i] += qs; solar = qs;
+        } else {
+          const mx = env.baseACH * wind * d.V * rho(T) / 3600, qAch = mx * CP * (this.Tout - T); dE[i] += qAch; loss.infil -= qAch;
+          const qw = d.UAwall * (this.Tout - T), qn = d.UAwin * (this.Tout - T), qg = d.UAground * (Tg - T);
+          dE[i] += qw + qn + qg; loss.walls -= qw; loss.windows -= qn; loss.ground -= qg;
+          const Tc = this.atticIdx >= 0 ? T0[this.atticIdx] : this.Tout, qc = d.UAceil * (Tc - T);
+          dE[i] += qc; loss.ceilings -= qc; if (this.atticIdx >= 0) dE[this.atticIdx] -= qc;
+          if (d.UAslab) { const qs = d.UAslab * (Tg - Tm[i]); dTm += qs; loss.ground -= qs; }
+          if (i === H) dE[i] += QhW;
+        }
+        this.dTdt[i] = dE[i] / d.Cair;
+        this.T[i] = T + this.dTdt[i] * dt;
+        this.Tm[i] = Tm[i] + dTm / d.Cm * dt;
+      }
+      const btu = QhW * W2BTU * dt / 3600, day = this.dayNum();
+      if (day !== this.day) { this.day = day; this.gasToday = 0; }
+      this.gasToday += btu;
+      this.stats = { QhW, loss, fromBelow, attic: { roofLoss, vent: atticVent, solar, sun: I } };
+    }
+
+    cfm(l) { return (l.m || 0) / (l.rhoUp || 1.2) * M3S2CFM; }
+    xcfm(l) { return (l.Qx || 0) * M3S2CFM; }
+    tempF(i) { return C2F(this.T[i]); }
+    tempAtF(i, h) { return C2F(this.tAt(i, h)); }
+    flows() {
+      const out = this.zones.map((z, i) => ({ up: 0, down: 0, heat: this.stats ? this.stats.fromBelow[i] * W2BTU : 0 }));
+      for (const l of this.links) {
+        if (l.b === OUT || l.a === OUT || l.kind === "door" || l.kind === "ceilLeak") continue;
+        const v = this.cfm(l);
+        if (l.kind === "supply" || l.kind === "grille" || l.kind === "hatch") { if (v >= 0) out[l.b].up += v; else out[l.b].down -= v; }
+        if (l.kind === "return") { if (v <= 0) out[l.b].down -= v; else out[l.b].up += v; }
+      }
+      return out;
+    }
+  }
+
+  global.HouseModel = HouseModel;
+
+  // ======================= Auto-build from real data =======================
+  // Footprint polygon (lon/lat) → local feet, convex hull, minimum-area oriented bounding box
+  function polyToFeet(coords, lat0, lon0) {
+    const kx = Math.cos(lat0 * Math.PI / 180) * 111320 / FT, kz = 110540 / FT;
+    return coords.map(([lon, lat]) => [(lon - lon0) * kx, -(lat - lat0) * kz]);
+  }
+  function polyArea(pts) { let a = 0; for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; a += x1 * z2 - x2 * z1; } return Math.abs(a) / 2; }
+  function hull(pts) {
+    const P = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of P.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  function orientedBox(pts) {
+    const H = hull(pts); let best = null;
+    for (let i = 0; i < H.length; i++) {
+      const [x1, z1] = H[i], [x2, z2] = H[(i + 1) % H.length], ang = Math.atan2(z2 - z1, x2 - x1), c = Math.cos(-ang), s = Math.sin(-ang);
+      let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+      for (const [x, z] of H) { const u = x * c - z * s, v = x * s + z * c; a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v); }
+      const area = (a1 - a0) * (b1 - b0);
+      if (!best || area < best.area) best = { area, w: a1 - a0, d: b1 - b0, angle: ang };
+    }
+    if (best && best.d > best.w) { [best.w, best.d] = [best.d, best.w]; best.angle += Math.PI / 2; }
+    return best;
+  }
+  // Summarize a footprint: OBB dimensions scaled to the true polygon area (so L-shapes keep their floor area)
+  function footprintFromPolygon(coords, lat0, lon0) {
+    const pts = polyToFeet(coords, lat0, lon0), area = polyArea(pts), box = orientedBox(pts);
+    const fill = area / box.area, k = Math.sqrt(Math.min(1, fill));
+    return { w: +(box.w * k).toFixed(1), d: +(box.d * k).toFixed(1), area: Math.round(area), boxW: +box.w.toFixed(1), boxD: +box.d.toFixed(1),
+             fill: +fill.toFixed(2), bearing: Math.round(((90 - box.angle * 180 / Math.PI) % 180 + 180) % 180), pts };
+  }
+
+  // Pull facts out of text copied from a listing page (Zillow, Realtor.com, Redfin, county records…)
+  function parseListing(txt) {
+    const t = " " + String(txt || "").replace(/ /g, " ").replace(/[ \t]+/g, " ") + " ", out = {};
+    const num = v => parseFloat(String(v).replace(/,/g, ""));
+    let m;
+    if ((m = t.match(/(\d{1,2})\s*(?:bd|bds|beds?|bedrooms?|br)\b/i)) || (m = t.match(/bedrooms?\s*[:\-]?\s*(\d{1,2})/i))) out.beds = +m[1];
+    const full = t.match(/full\s*bath(?:room)?s?\s*[:\-]?\s*(\d)/i), half = t.match(/(?:1\/2|half|½)\s*bath(?:room)?s?\s*[:\-]?\s*(\d)/i);
+    if (full) out.baths = +full[1] + (half ? 0.5 * +half[1] : 0);
+    else if ((m = t.match(/(\d{1,2}(?:\.\d)?)\s*(?:ba|baths?|bathrooms?)\b/i)) || (m = t.match(/bath(?:room)?s?\s*[:\-]?\s*(\d{1,2}(?:\.\d)?)/i))) out.baths = +m[1];
+    // living area: prefer labelled interior/living/finished area; ignore lot sizes
+    const areaRx = /([\d,]{3,6})\s*(?:sq\.?\s*ft\.?|sqft|square\s*feet|sf)\b/gi; let cands = [];
+    while ((m = areaRx.exec(t))) { const pre = t.slice(Math.max(0, m.index - 40), m.index).toLowerCase(); if (/lot|land|acre/.test(pre)) continue; cands.push({ v: num(m[1]), pre }); }
+    const lab = cands.find(c => /(livable|living|interior|finished|above\s*grade|gross|building|total)/.test(c.pre));
+    if (lab || cands.length) out.sqft = (lab || cands[0]).v;
+    if ((m = t.match(/(?:built\s*(?:in)?|year\s*built)\s*[:\-]?\s*((?:18|19|20)\d\d)/i))) out.year = +m[1];
+    if ((m = t.match(/(?:stories|levels|floors)\s*[:\-]?\s*(\d(?:\.\d)?)/i)) || (m = t.match(/(\d(?:\.\d)?)\s*(?:stor(?:y|ies)|level)\b/i))) out.stories = +m[1];
+    else if (/one\s*and\s*(?:a\s*)?half|1\s*1\/2\s*stor|bungalow|cape\s*cod/i.test(t)) out.stories = 1.5;
+    else if (/two\s*stor|colonial|2-story/i.test(t)) out.stories = 2;
+    else if (/ranch|one\s*stor|single\s*stor/i.test(t)) out.stories = 1;
+    if ((m = t.match(/basement\s*[:\-]?\s*([a-z ,\/]{0,40})/i))) {
+      const b = m[1].toLowerCase();
+      out.basement = /none|no\b|crawl|slab/.test(b) ? false : true;
+      if (/finished/.test(b) && !/unfinished/.test(b)) out.basementFinished = true;
+    } else if (/crawl\s*space|slab\s*(?:on\s*grade|foundation)/i.test(t)) out.basement = false;
+    const cut = v => v.split(/\b(?:lot|basement|heating|cooling|stories|year|bed|bath|parking|roof|foundation|total)\b/i)[0].trim();
+    if ((m = t.match(/architectural\s*style\s*[:\-]?\s*([a-z ]{3,24})/i)) || (m = t.match(/\bstyle\s*[:\-]?\s*([a-z ]{3,24})/i)) || (m = t.match(/home\s*type\s*[:\-]?\s*([a-z ]{3,24})/i))) out.style = cut(m[1]);
+    if (/flat\s*roof/i.test(t)) out.roof = "flat";
+    if ((m = t.match(/heating\s*(?:type|features)?\s*[:\-]?\s*([a-z ,\/]{3,50})/i))) out.heating = cut(m[1]).replace(/,$/, "");
+    return out;
+  }
+
+  // Typical envelope by construction era (cold-climate US housing stock assumptions; all editable afterwards)
+  function eraEnvelope(year) {
+    const y = year || 1950;
+    if (y < 1940) return { era: "pre-1940", wallR: 4,  ceilR: 19, winU: 0.60, bsmtWallR: 2,  leakMult: 1.8, ceilLeak: 1.2,  wallLeak: 0.45, rimLeak: 0.45, winPct: 11 };
+    if (y < 1960) return { era: "1940–59",  wallR: 7,  ceilR: 19, winU: 0.55, bsmtWallR: 3,  leakMult: 1.5, ceilLeak: 1.0,  wallLeak: 0.38, rimLeak: 0.40, winPct: 12 };
+    if (y < 1980) return { era: "1960–79",  wallR: 11, ceilR: 22, winU: 0.50, bsmtWallR: 4,  leakMult: 1.2, ceilLeak: 0.8,  wallLeak: 0.30, rimLeak: 0.32, winPct: 13 };
+    if (y < 2000) return { era: "1980–99",  wallR: 13, ceilR: 30, winU: 0.45, bsmtWallR: 6,  leakMult: 1.0, ceilLeak: 0.6,  wallLeak: 0.25, rimLeak: 0.25, winPct: 14 };
+    return               { era: "2000+",    wallR: 19, ceilR: 38, winU: 0.32, bsmtWallR: 10, leakMult: 0.7, ceilLeak: 0.35, wallLeak: 0.18, rimLeak: 0.15, winPct: 15 };
+  }
+
+  // Slice a rectangle into rooms in proportion to their weights (one row, split along the long side)
+  function sliceRow(x, z, w, d, rooms) {
+    const tot = rooms.reduce((t, r) => t + r.wt, 0), alongX = w >= d; let p = 0;
+    return rooms.map(r => { const f = r.wt / tot, seg = (alongX ? w : d) * f; const o = alongX ? { x: x + p, z, w: seg, d } : { x, z: z + p, w, d: seg }; p += seg; return Object.assign({}, r, o); });
+  }
+  // Floor layout. Bands run across the long side: public rooms in front, an optional 3.5 ft centre hall,
+  // then private rooms; a band with more than 4 rooms splits into two rows.
+  function layoutLevel(x0, z0, W, D, pub, priv, hall) {
+    const sum = a => a.reduce((t, r) => t + r.wt, 0), out = [];
+    const row = (z, d, rooms) => { if (rooms.length > 4) { const h = Math.ceil(rooms.length / 2), a = rooms.slice(0, h), b = rooms.slice(h), f = sum(a) / sum(rooms); out.push(...sliceRow(x0, z, W, d * f, a), ...sliceRow(x0, z + d * f, W, d * (1 - f), b)); } else out.push(...sliceRow(x0, z, W, d, rooms)); };
+    let bands;
+    if (hall && pub.length) bands = [pub, "HALL", priv];
+    else if (hall) { const h = Math.ceil(priv.length / 2); bands = [priv.slice(0, h), "HALL", priv.slice(h)]; }
+    else bands = [pub, priv];
+    bands = bands.filter(b => b === "HALL" || b.length);
+    const hallD = bands.includes("HALL") ? 3.5 : 0, rest = D - hallD, tot = bands.reduce((t, b) => t + (b === "HALL" ? 0 : sum(b)), 0);
+    let z = z0;
+    bands.forEach(b => {
+      if (b === "HALL") { out.push({ name: "Hall", wt: 0, kind: "hall", x: x0, z, w: W, d: hallD }); z += hallD; return; }
+      const d = rest * Math.min(0.7, Math.max(0.3, sum(b) / tot)) * (bands.filter(q => q !== "HALL").length === 1 ? 1 / Math.min(0.7, Math.max(0.3, sum(b) / tot)) : 1);
+      row(z, d, b); z += d;
+    });
+    // stretch the last band to the far wall (rounding / clamping)
+    const far = z0 + D, last = out.filter(r => Math.abs(r.z + r.d - z) < 0.01);
+    last.forEach(r => { r.d += far - z; });
+    return out;
+  }
+
+  // Build a whole house config from footprint + listing facts
+  function autoHouse(f) {
+    const beds = Math.max(0, Math.round(f.beds ?? Math.max(1, Math.round((f.sqft || 1000) / 450))));
+    const bathsF = f.baths ?? Math.max(1, Math.round(beds / 2)), fullB = Math.max(1, Math.floor(bathsF)), halfB = bathsF - Math.floor(bathsF) >= 0.5 ? 1 : 0;
+    const stories = [1, 1.5, 2, 2.5, 3].reduce((b, v) => Math.abs(v - (f.stories || 1)) < Math.abs(b - (f.stories || 1)) ? v : b, 1);
+    const ceil = f.ceil || 8, env = eraEnvelope(f.year), fullLevels = Math.floor(stories), halfStory = stories % 1 >= 0.5;
+    let W, D;
+    if (f.footprint && f.footprint.w > 8) { W = f.footprint.w; D = f.footprint.d; }
+    else { const fpA = (f.sqft || 1000) / (fullLevels + (halfStory ? 0.6 : 0)); W = Math.sqrt(fpA * 1.35); D = fpA / W; }
+    W = Math.round(W * 2) / 2; D = Math.round(D * 2) / 2;
+    const x0 = -W / 2, z0 = -D / 2, cfg = clone(PRESET);
+    cfg.name = f.label || "Auto-built house";
+    cfg.source = { built: new Date().toISOString().slice(0, 10), footprint: f.footprint ? `OpenStreetMap ${f.footprint.area} ft² outline` : "estimated from sq ft", facts: f.factsSource || "entered", era: env.era };
+    cfg.levels = []; cfg.rooms = []; cfg.openings = []; cfg.doors = [];
+    if (f.heater) cfg.heater = clone(f.heater);
+    // levels
+    if (f.basement) cfg.levels.push({ id: "B", name: "Basement", height: 7.5, belowGrade: 6 });
+    for (let L = 1; L <= fullLevels; L++) cfg.levels.push({ id: "L" + L, name: L === 1 ? "Main floor" : "Level " + L, height: ceil, belowGrade: 0 });
+    if (halfStory) cfg.levels.push({ id: "U", name: "Upper (half story)", height: 7.5, belowGrade: 0 });
+    // room program
+    const R = (name, wt, kind) => ({ name, wt, kind });
+    const bedsList = Array.from({ length: beds }, (_, i) => R(i === 0 && beds > 1 ? "Primary bed" : "Bed " + (i + 1), i === 0 && beds > 1 ? 1.15 : 0.95, "bed"));
+    const bathList = Array.from({ length: fullB }, (_, i) => R(fullB > 1 ? "Bath " + (i + 1) : "Bath", 0.45, "bath"));
+    const levelRooms = {};
+    const pubMain = [R("Living", 1.6, "living"), R("Kitchen", 1.0, "kitchen")];
+    if ((f.sqft || W * D) > 1250) pubMain.splice(1, 0, R("Dining", 0.8, "dining"));
+    const upperIds = cfg.levels.filter(l => l.id !== "B" && l.id !== "L1").map(l => l.id);
+    if (!upperIds.length) {
+      const priv1 = [...bedsList.slice(0, Math.ceil(beds / 2)), ...bathList, ...(halfB ? [R("Half bath", 0.25, "bath")] : []), ...bedsList.slice(Math.ceil(beds / 2))];
+      levelRooms.L1 = { pub: pubMain, priv: priv1, hall: priv1.length >= 4 };
+    } else {
+      const mainBeds = halfStory && fullLevels === 1 ? bedsList.slice(0, Math.min(2, Math.max(0, beds - 1))) : [];
+      const upBeds = bedsList.slice(mainBeds.length);
+      let mainBath, upBath;
+      if (fullLevels === 1) { mainBath = [bathList[0]]; upBath = bathList.slice(1); if (halfB) upBath.push(R("Half bath", 0.25, "bath")); }
+      else { mainBath = halfB ? [R("Half bath", 0.25, "bath")] : (fullB > 1 ? [bathList[fullB - 1]] : []); upBath = halfB || fullB < 2 ? bathList : bathList.slice(0, fullB - 1); }
+      const mainPriv = [...mainBeds.slice(0, 1), ...mainBath, ...mainBeds.slice(1)];
+      if (mainPriv.reduce((t, r) => t + r.wt, 0) < 0.9) mainPriv.unshift(R((f.sqft || 0) > 1800 ? "Family room" : "Den", 0.9, "den"));
+      levelRooms.L1 = { pub: pubMain, priv: mainPriv };
+      const per = Math.ceil(upBeds.length / upperIds.length) || 0;
+      upperIds.forEach((id, k) => {
+        const bs = upBeds.slice(k * per, (k + 1) * per), ba = k === 0 ? upBath : [];
+        const list = [...bs.slice(0, Math.ceil(bs.length / 2)), ...ba, ...bs.slice(Math.ceil(bs.length / 2))];
+        if (!list.length) list.push(R(id === "U" ? "Bonus room" : "Room", 1, "bonus"));
+        levelRooms[id] = { pub: [], priv: list, hall: id !== "U" && list.length >= 3 };
+      });
+    }
+    // geometry
+    let n = 0; const add = (r, lvl) => { cfg.rooms.push({ id: lvl.toLowerCase() + "_" + (++n), name: r.name, level: lvl, x: +r.x.toFixed(2), z: +r.z.toFixed(2), w: +r.w.toFixed(2), d: +r.d.toFixed(2), win: 0, kind: r.kind }); };
+    if (f.basement) add({ name: "Basement", x: x0, z: z0, w: W, d: D, kind: "basement" }, "B");
+    for (const lv of cfg.levels) {
+      if (!levelRooms[lv.id]) continue;
+      const { pub, priv, hall } = levelRooms[lv.id];
+      if (lv.id === "U") { const d2 = Math.round(D * 0.62 * 2) / 2; sliceRow(x0, -d2 / 2, W, d2, priv).forEach(r => add(r, "U")); }
+      else layoutLevel(x0, z0, W, D, pub, priv, hall).forEach(r => add(r, lv.id));
+    }
+    // windows by era, scaled down for baths, none below grade
+    const byLevel = id => cfg.rooms.filter(r => r.level === id);
+    for (const r of cfg.rooms) {
+      const lvl = cfg.levels.find(l => l.id === r.level);
+      if (lvl.belowGrade > 0) { r.win = Math.round(r.w * r.d * 0.01); continue; }
+      const ext = roomEdges(r, byLevel(r.level)).reduce((t, e) => t + e.ext, 0);
+      r.win = ext > 0 ? Math.round(r.w * r.d * env.winPct / 100 * (r.kind === "bath" ? 0.5 : 1)) : 0;
+    }
+    // heater
+    const bsmt = cfg.rooms.find(r => r.level === "B"), liv = cfg.rooms.find(r => r.kind === "living");
+    const hRoom = bsmt || liv || cfg.rooms[0];
+    cfg.heater.room = hRoom.id; cfg.heater.wall = "N"; cfg.heater.pos = +(hRoom.x + hRoom.w * (bsmt ? 0.62 : 0.5)).toFixed(1);
+    // stairs: find a lower/upper room pair whose overlap fits the opening
+    const fitStair = (lowerLv, upperLv, lenFt, prefer) => {
+      const lows = byLevel(lowerLv), ups = byLevel(upperLv), cand = [];
+      for (const a of lows) for (const b of ups) {
+        const ix0 = Math.max(a.x, b.x), ix1 = Math.min(a.x + a.w, b.x + b.w), iz0 = Math.max(a.z, b.z), iz1 = Math.min(a.z + a.d, b.z + b.d);
+        const iw = ix1 - ix0, id = iz1 - iz0; if (iw < 3.4 || id < 3.4) continue;
+        const along = Math.max(iw, id); if (along < Math.min(lenFt, 6) + 0.4) continue;
+        const L = Math.min(lenFt, along - 0.4), alongZ = id >= iw;
+        const score = (prefer.indexOf(b.kind) + 1 || 9) + (prefer.indexOf(a.kind) + 1 || 9) * 0.1;
+        cand.push({ a, b, L, alongZ, cx: alongZ ? ix0 + 1.7 : ix0 + 0.2 + L / 2, cz: alongZ ? iz0 + 0.2 + L / 2 : iz0 + 1.7, score });
+      }
+      cand.sort((p, q) => p.score - q.score); return cand[0];
+    };
+    const lvIds = cfg.levels.map(l => l.id);
+    for (let i = 1; i < lvIds.length; i++) {
+      const s = fitStair(lvIds[i - 1], lvIds[i], lvIds[i - 1] === "B" ? 6 : 9, lvIds[i - 1] === "B" ? ["kitchen", "hall", "dining", "living"] : ["hall", "living", "dining", "kitchen", "bonus", "bed"]);
+      if (s) { const inL = Math.round(s.L * 12), wIn = s.alongZ ? 36 : inL, hIn = s.alongZ ? inL : 36;
+        cfg.openings.push({ id: "st_" + lvIds[i], type: "stair", from: s.a.id, to: s.b.id, x: +s.cx.toFixed(1), z: +s.cz.toFixed(1), wIn, hIn, rot: 0, drop: 0, closedFt2: 0.3 }); }
+    }
+    // registers & returns
+    const inside = (r, x, z) => x > r.x + 0.3 && x < r.x + r.w - 0.3 && z > r.z + 0.3 && z < r.z + r.d - 0.3;
+    const fits = (r, o) => { const q = openingRect(o); return q.x0 >= r.x + 0.2 && q.x1 <= r.x + r.w - 0.2 && q.z0 >= r.z + 0.2 && q.z1 <= r.z + r.d - 0.2; };
+    for (let i = 1; i < lvIds.length; i++) {
+      const lows = byLevel(lvIds[i - 1]);
+      byLevel(lvIds[i]).forEach(u => {
+        const cx = u.x + u.w * 0.5, cz = u.z + u.d * 0.5;
+        // register toward the house centre (interior side), returns toward the exterior
+        if (cfg.openings.some(o => o.type === "stair" && o.to === u.id) && u.kind === "hall") return;
+        const sw = u.kind === "living" ? 14 : 12, sh = u.kind === "living" ? 10 : 8;
+        let reg = null;
+        for (const k of [0.3, 0, 0.15, 0.45]) {        // toward the house centre first, then the room centre
+          const o = { x: +(cx - cx * k).toFixed(1), z: +(cz - cz * k).toFixed(1), wIn: sw, hIn: sh, rot: 0 };
+          const below = lows.find(r => fits(r, o)); if (fits(u, o) && below) { reg = { o, below }; break; }
+        }
+        if (!reg) return;
+        const fromB = reg.below.level === "B";
+        cfg.openings.push(Object.assign({ id: "s_" + u.id, type: fromB ? "supply" : "grille", from: reg.below.id, to: u.id, drop: 0 }, reg.o));
+        if (fromB && (u.kind === "living" || u.kind === "bed")) {
+          const rw = u.kind === "living" ? 30 : 24, alongZ = u.d >= u.w, sxR = alongZ ? 10 / 12 : rw / 12, szR = alongZ ? rw / 12 : 10 / 12;
+          const ex = cx > 0 ? u.x + u.w - sxR / 2 - 0.5 : u.x + sxR / 2 + 0.5, ez = cz > 0 ? u.z + u.d - szR / 2 - 0.8 : u.z + szR / 2 + 0.8;
+          const o = { x: +ex.toFixed(1), z: +ez.toFixed(1), wIn: rw, hIn: 10, rot: alongZ ? 90 : 0 };
+          const below = lows.find(r => fits(r, o));
+          if (below && fits(u, o)) cfg.openings.push(Object.assign({ id: "r_" + u.id, type: "return", from: below.id, to: u.id, drop: 6.5 }, o));
+        }
+      });
+    }
+    // doors: spanning tree per level, starting from hall/living and preferring them as hubs
+    const pri = k => ({ hall: 0, living: 1, dining: 2, kitchen: 3, bonus: 4, bed: 5, bath: 6 }[k] ?? 7);
+    for (const id of lvIds) {
+      const rs = byLevel(id); if (rs.length < 2) continue;
+      const order = rs.slice().sort((a, b) => pri(a.kind) - pri(b.kind)), seen = new Set([order[0].id]), q = [order[0]];
+      while (q.length) {
+        const a = q.shift();
+        for (const b of order) {
+          if (seen.has(b.id)) continue;
+          if (a.kind === "bath" && b.kind !== "hall") continue;           // baths are dead ends
+          const sw = sharedWall(a, b); if (!sw || sw.to - sw.from < 3.0) continue;
+          seen.add(b.id); q.push(b);
+          const open = !(a.kind === "living" && b.kind === "kitchen") && !(a.kind === "living" && b.kind === "dining") && !(a.kind === "dining" && b.kind === "kitchen");
+          cfg.doors.push({ id: `d_${a.id}_${b.id}`, a: a.id, b: b.id, w: open ? (b.kind === "bath" || a.kind === "bath" ? 2.5 : 2.8) : Math.min(5, (sw.to - sw.from) - 0.5), h: Math.min(6.67, lvHeightOf(cfg, id) - 0.6), pos: +((sw.from + sw.to) / 2).toFixed(1), open: true, always: !open, undercutIn2: 23 });
+        }
+      }
+      // anything still unreached (e.g. rooms that only touch a bath) gets a door to any neighbour
+      for (const b of rs) if (!seen.has(b.id)) { const a = rs.find(o => seen.has(o.id) && sharedWall(o, b)); if (a) { seen.add(b.id); const sw = sharedWall(a, b); cfg.doors.push({ id: `d_${a.id}_${b.id}`, a: a.id, b: b.id, w: 2.6, h: 6.67, pos: +((sw.from + sw.to) / 2).toFixed(1), open: true, undercutIn2: 23 }); } }
+    }
+    // envelope & attic
+    Object.assign(cfg.envelope, { wallR: env.wallR, winU: env.winU, bsmtWallR: env.bsmtWallR, leakMult: env.leakMult, wallLeak: env.wallLeak, rimLeak: env.rimLeak,
+      groundF: f.lat ? Math.round(Math.max(40, Math.min(75, 57 - 0.9 * (f.lat - 35)))) : 50 });
+    const roof = f.roof || "gable";
+    Object.assign(cfg.attic, { enabled: roof !== "flat", ceilR: env.ceilR, ceilLeak: env.ceilLeak, ridge: halfStory ? 3 : Math.max(3, Math.min(10, Math.round(D / 2 * (roof === "hip" ? 0.42 : 0.5) * 2) / 2)) });
+    return cfg;
+  }
+  function lvHeightOf(cfg, id) { const l = cfg.levels.find(q => q.id === id); return l ? l.height : 8; }
+
+  global.HouseUtil = { F2C, C2F, W2BTU, M3S2CFM, OUT, PRESET, clone, validate, generate, roomEdges, sharedWall, openingRect, interArea,
+    footprintFromPolygon, orientedBox, polyArea, parseListing, eraEnvelope, autoHouse };
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+
+<!-- ============================ APP / PANEL ============================ -->
+<script>
+(function () {
+  const { C2F, W2BTU, PRESET, clone } = HouseUtil;
+  const $ = id => document.getElementById(id);
+  const SLOTS = ["#e76624", "#338ced", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];   // validated categorical order (dark)
+  const OTHER = "#64748b";
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+                  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+  function tempRGB(F) {
+    const t = Math.max(-1, Math.min(1, (F - 68) / 12)), mid = [139, 148, 163], cold = [51, 140, 237], warm = [231, 102, 36];
+    const a = t < 0 ? cold : warm, k = Math.abs(t);
+    return mid.map((m, i) => Math.round(m + (a[i] - m) * k));
+  }
+  window.tempRGB = tempRGB;
+  const tempHex = window.tempHex = F => "#" + tempRGB(F).map(v => v.toString(16).padStart(2, "0")).join("");
+  const fmt = (v, d = 0) => (+v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  let sim, colorOf = {}, selected = null;
+  const hist = []; let lastSample = -1e9;
+  window.zoneColor = id => colorOf[id] || OTHER;
+
+  window.selectZone = id => {
+    selected = selected === id ? null : id;
+    document.querySelectorAll(".zone").forEach(el => el.classList.toggle("sel", el.dataset.id === selected));
+    window.view3d && view3d.select(selected);
+  };
+
+  // ---------- (re)build panel for a model ----------
+  function loadConfig(cfg, keepState) {
+    const prev = sim;
+    sim = new HouseModel(cfg); window.sim = sim;
+    if (prev && keepState) { Object.assign(sim.ctl, { outF: prev.ctl.outF, setF: prev.ctl.setF, auto: prev.ctl.auto, windMph: prev.ctl.windMph }); sim.reset(); }
+    else { sim.ctl.setF = +$("tstatSlider").value; sim.ctl.outF = +$("outSlider").value; sim.reset(); }
+    hist.length = 0; lastSample = -1e9; selected = null;
+    colorOf = {};
+    sim.zones.filter(z => z.kind === "room").forEach((z, k) => { colorOf[z.id] = k < SLOTS.length ? SLOTS[k] : OTHER; });
+    colorOf.attic = OTHER;
+    buildPanel();
+    if (window.view3d) view3d.build();
+    if (live.on) startLive(false); else { sim.step(1); sample(); refreshPanel(); }
+  }
+  window.loadConfig = loadConfig;
+
+  function buildPanel() {
+    const cfg = sim.cfg, lvName = i => (cfg.levels[i] ? cfg.levels[i].name : "Attic");
+    $("houseTitle").textContent = cfg.name || "House";
+    const heatedFt2 = sim.zones.filter(z => z.kind === "room" && !z.heavy).reduce((t, z) => t + z.area, 0);
+    $("houseSub").textContent = `${cfg.levels.length} level${cfg.levels.length > 1 ? "s" : ""} · ${cfg.rooms.length} rooms · ${fmt(heatedFt2)} ft² above grade · ${cfg.openings.length} floor openings · ${cfg.doors.length} doors${sim.atticIdx >= 0 ? " · attic" : ""}`;
+    $("heaterName").textContent = (cfg.heater.name || "Heater") + " · " + (sim.zones[sim.heaterIdx] || {}).name;
+    const zd = $("zones"); zd.innerHTML = "";
+    sim.zones.forEach(z => {
+      const el = document.createElement("div"); el.className = "zone"; el.dataset.id = z.id;
+      el.innerHTML = `<span class="dot" style="background:${colorOf[z.id]}${z.kind === "attic" ? ";border-radius:2px" : ""}"></span><span>${esc(z.name)}<span class="lvl">${esc(lvName(z.li))}</span></span><span class="t" id="t_${z.id}">—</span><span class="trend" id="tr_${z.id}"></span>`;
+      el.onclick = () => selectZone(z.id); zd.appendChild(el);
+    });
+    const tb = document.querySelector("#flowTable tbody"); tb.innerHTML = "";
+    sim.zones.forEach((z, i) => {
+      if (z.kind !== "room" || !sim.links.some(l => l.b === i && l.a !== -1 && ["supply", "return", "grille", "stair", "hatch"].includes(l.kind))) return;
+      tb.insertAdjacentHTML("beforeend", `<tr><td>${esc(z.name)}</td><td class="up" id="fu_${z.id}"></td><td class="down" id="fd_${z.id}"></td><td id="fh_${z.id}"></td></tr>`);
+    });
+    sim.links.filter(l => l.kind === "stair").forEach(l => tb.insertAdjacentHTML("beforeend", `<tr><td colspan="2" style="color:var(--text2)">Stair → ${esc(sim.zones[l.b].name)} net / two-way</td><td colspan="2" id="fst_${l.id}"></td></tr>`));
+    if (sim.atticIdx >= 0) tb.insertAdjacentHTML("beforeend", `<tr><td colspan="2" style="color:var(--text2)">Ceilings → attic (leaks)</td><td colspan="2" id="fattic"></td></tr>`);
+    // legend
+    const lg = $("legend"); lg.innerHTML = "";
+    sim.zones.filter(z => z.kind === "room").forEach((z, k) => { if (k < SLOTS.length) lg.insertAdjacentHTML("beforeend", `<span><i style="background:${colorOf[z.id]}"></i>${esc(z.name)}</span>`); });
+    if (sim.zones.filter(z => z.kind === "room").length > SLOTS.length) lg.insertAdjacentHTML("beforeend", `<span><i style="background:${OTHER}"></i>Other rooms</span>`);
+    lg.insertAdjacentHTML("beforeend", `<span><i style="background:repeating-linear-gradient(90deg,#9ca3af 0 3px,transparent 3px 5px)"></i>Outdoor</span><span><i style="background:#64748b;height:6px"></i>Burner</span>`);
+    // controls
+    const co = $("ctlOpenings"); co.innerHTML = "";
+    cfg.openings.forEach(o => {
+      const r = HouseUtil.openingRect(o), lab = { supply: "Register", return: "Return", grille: "Grille", stair: "Stair", hatch: "Attic hatch" }[o.type] || o.type;
+      const to = o.to === "attic" ? "Attic" : (cfg.rooms.find(q => q.id === o.to) || {}).name;
+      const opts = o.type === "stair" || o.type === "hatch" ? [["1", "Open"], ["0", o.type === "hatch" ? "Sealed" : "Door closed"]]
+        : o.type === "return" ? [["1", "Open"], ["0", "Covered"]] : [["1", "Open"], ["0.5", "Half"], ["0", "Closed"]];
+      const w = document.createElement("div"); w.className = "row";
+      w.innerHTML = `<span>${lab} → ${esc(to)} <span style="color:var(--text3)">${o.wIn}×${o.hIn}″</span></span><select data-op="${esc(o.id)}">${opts.map(([v, t]) => `<option value="${v}" ${+v === sim.ctl.open[o.id] ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+      w.querySelector("select").onchange = e => { sim.ctl.open[o.id] = parseFloat(e.target.value); changed(); };
+      co.appendChild(w);
+    });
+    const cd = $("ctlDoors"); cd.innerHTML = "";
+    cfg.doors.forEach(d => {
+      const A = cfg.rooms.find(q => q.id === d.a), B = cfg.rooms.find(q => q.id === d.b);
+      const w = document.createElement("div"); w.className = "row";
+      if (d.always) w.innerHTML = `<span>Opening ${esc(A ? A.name : d.a)} ↔ ${esc(B ? B.name : d.b)}</span><span style="color:var(--text3)">always open</span>`;
+      else {
+        w.innerHTML = `<span>Door ${esc(A ? A.name : d.a)} ↔ ${esc(B ? B.name : d.b)}</span><select><option value="1">Open</option><option value="0">Closed</option></select>`;
+        const s = w.querySelector("select"); s.value = sim.ctl.doorOpen[d.id] ? "1" : "0";
+        s.onchange = e => { sim.ctl.doorOpen[d.id] = e.target.value === "1"; changed(); };
+      }
+      cd.appendChild(w);
+    });
+    $("retAllOpen").onclick = () => setReturns(1); $("retAllCover").onclick = () => setReturns(0);
+  }
+  function setReturns(v) { sim.cfg.openings.filter(o => o.type === "return").forEach(o => { sim.ctl.open[o.id] = v; const s = document.querySelector(`select[data-op="${CSS.escape(o.id)}"]`); if (s) s.value = String(v); }); changed(); }
+  function changed() { window.view3d && view3d.rebuildStreams(); }
+
+  const outSlider = $("outSlider"), tstatSlider = $("tstatSlider");
+  outSlider.oninput = () => { $("autoSched").checked = false; sim.ctl.auto = false; sim.ctl.outF = +outSlider.value; };
+  tstatSlider.oninput = () => { sim.ctl.baseSetF = null; sim.ctl.setF = +tstatSlider.value; if (sim.ctl.auto) sim.ctl.baseSetF = +tstatSlider.value; };
+  $("autoSched").onchange = e => { sim.ctl.auto = e.target.checked; };
+  $("windIn").onchange = e => { sim.ctl.windMph = Math.max(0, parseFloat(e.target.value) || 0); };
+  let paused = false, speed = 300;
+  $("speed").onchange = e => { speed = parseFloat(e.target.value); };
+  $("pauseBtn").onclick = () => { paused = !paused; $("pauseBtn").textContent = paused ? "▶ Run" : "❚❚ Pause"; };
+  $("resetBtn").onclick = () => { if (live.on) startLive(false); else { sim.reset(); hist.length = 0; lastSample = -1e9; } };
+  const fuelPrice = { ng: 1.50, lp: 2.80 };
+  $("fuel").onchange = e => { $("price").value = fuelPrice[e.target.value].toFixed(2); $("priceUnit").textContent = e.target.value === "ng" ? "$/therm" : "$/gal"; };
+  $("price").onchange = e => { fuelPrice[$("fuel").value] = parseFloat(e.target.value) || 0; };
+  const cost = btu => $("fuel").value === "ng" ? btu / 100000 * fuelPrice.ng : btu / 91500 * fuelPrice.lp;
+  const fuelQty = btu => $("fuel").value === "ng" ? fmt(btu / 100000, 2) + " therm" : fmt(btu / 91500, 2) + " gal";
+
+  // ---------- Live mode ----------
+  const live = { on: false, loc: store.get("ht3d.loc"), series: null, wind: null, sunS: null, timer: null, lastFetch: 0, obs: null, tz: "" };
+  $("addr").value = (live.loc && live.loc.query) || "";
+  const setStatus = html => { $("liveStatus").innerHTML = html; };
+  function interp(arr, ms) {
+    if (!arr || !arr.length) return NaN;
+    if (ms <= arr[0][0]) return arr[0][1];
+    for (let k = 1; k < arr.length; k++) if (ms <= arr[k][0]) { const [t0, v0] = arr[k - 1], [t1, v1] = arr[k]; return v0 + (v1 - v0) * (ms - t0) / (t1 - t0); }
+    return arr[arr.length - 1][1];
+  }
+  async function getJSON(url) { const r = await fetch(url, { headers: { Accept: "application/json" } }); if (!r.ok) throw new Error(r.status + " " + url.split("?")[0]); return r.json(); }
+  async function geocode(q) {
+    try {
+      const j = await getJSON("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + encodeURIComponent(q));
+      if (j && j[0]) return { lat: +j[0].lat, lon: +j[0].lon, label: j[0].display_name.split(",").slice(0, 3).join(",").trim(), query: q, exact: true };
+    } catch (e) { console.warn("Nominatim failed", e); }
+    const zip = (q.match(/\b\d{5}\b/) || [])[0], city = zip || q.split(",").slice(-2, -1)[0] || q;
+    const j = await getJSON("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(city.trim()));
+    if (j.results && j.results[0]) { const r = j.results[0]; return { lat: r.latitude, lon: r.longitude, label: r.name + ", " + (r.admin1 || "") + " (approximate)", query: q, exact: false }; }
+    throw new Error("address not found");
+  }
+  async function fetchWeather(loc) {
+    const u = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat.toFixed(4) + "&longitude=" + loc.lon.toFixed(4) +
+      "&current=temperature_2m,wind_speed_10m,shortwave_radiation&hourly=temperature_2m,wind_speed_10m,shortwave_radiation&temperature_unit=fahrenheit&wind_speed_unit=mph" +
+      "&timezone=auto&timeformat=unixtime&past_days=2&forecast_days=2";
+    const d = await getJSON(u);
+    const ser = key => d.hourly.time.map((t, i) => [t * 1000, d.hourly[key] ? d.hourly[key][i] : null]).filter(p => p[1] != null);
+    const T = ser("temperature_2m"), W = ser("wind_speed_10m"), S = ser("shortwave_radiation");
+    if (d.current && d.current.temperature_2m != null) {
+      const cm = d.current.time * 1000, ins = (arr, v) => { if (v == null) return; const k = arr.findIndex(p => p[0] > cm); if (k < 0) arr.push([cm, v]); else arr.splice(k, 0, [cm, v]); };
+      ins(T, d.current.temperature_2m); ins(W, d.current.wind_speed_10m);
+    }
+    live.series = T; live.wind = W; live.sunS = S.length ? S : null; live.lastFetch = Date.now();
+    live.obs = d.current ? { F: d.current.temperature_2m, wind: d.current.wind_speed_10m, sun: d.current.shortwave_radiation, ms: d.current.time * 1000 } : null;
+    live.tz = d.timezone_abbreviation || d.timezone || "";
+    return d.utc_offset_seconds || 0;
+  }
+  function attachLive(offset, epochMs) {
+    sim.clockRef = { epochMs, offsetSec: offset };
+    sim.outdoorFn = ms => interp(live.series, ms);
+    sim.windFn = ms => interp(live.wind, ms);
+    sim.sunFn = live.sunS ? (ms => interp(live.sunS, ms)) : null;
+  }
+  function setLiveUI(on) {
+    live.on = on; $("liveChk").checked = on;
+    $("liveDot").textContent = on ? "LIVE" : "off"; $("liveDot").classList.toggle("on", on);
+    ["speed", "outSlider", "windIn", "pauseBtn"].forEach(id => $(id).disabled = on);
+    $("synthNote").style.display = on ? "none" : "";
+    if (on) { speed = 1; paused = false; $("pauseBtn").textContent = "❚❚ Pause"; }
+    else { sim.outdoorFn = null; sim.windFn = null; sim.sunFn = null; speed = parseFloat($("speed").value); clearInterval(live.timer); }
+  }
+  let warming = false;
+  async function startLive(forceGeocode) {
+    try {
+      const q = $("addr").value.trim();
+      if (!q) { setLiveUI(false); setStatus("Type your home address above, then press Set."); $("addr").focus(); return; }
+      if (forceGeocode || !live.loc || live.loc.query !== q) { setStatus("Finding address…"); live.loc = await geocode(q); store.set("ht3d.loc", live.loc); }
+      setStatus("Fetching weather for " + esc(live.loc.label) + "…");
+      const offset = await fetchWeather(live.loc);
+      warming = true; setStatus("Warming up the house on the last 48 h of real weather…");
+      await new Promise(r => setTimeout(r, 20));
+      attachLive(offset, Date.now() - 48 * 3600e3);
+      sim.reset(); hist.length = 0; lastSample = -1e9;
+      advance((Date.now() - sim.clockRef.epochMs) / 1000);
+      warming = false; setLiveUI(true); store.set("ht3d.live", true);
+      clearInterval(live.timer);
+      live.timer = setInterval(async () => { try { await fetchWeather(live.loc); } catch (e) { console.warn(e); } }, 15 * 60 * 1000);
+      liveStatusLine();
+    } catch (e) {
+      warming = false; setLiveUI(false); store.set("ht3d.live", false);
+      setStatus(`<span style="color:#fca5a5">Couldn't reach the address or weather service (${esc(e.message)}).</span> The model keeps running on the manual sliders.`);
+    }
+  }
+  function liveStatusLine() {
+    if (!live.on || !live.loc) return;
+    const o = live.obs, age = o ? Math.round((Date.now() - o.ms) / 60000) : null, t = new Date(live.lastFetch).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    setStatus(`📍 ${esc(live.loc.label)}<br>` + (o ? `Now: <b>${o.F.toFixed(1)} °F</b>, wind ${Math.round(o.wind)} mph${o.sun != null ? ", sun " + Math.round(o.sun) + " W/m²" : ""} (${age} min old)<br>` : "") + `Updated ${t} · every 15 min · Open-Meteo`);
+  }
+  $("liveChk").onchange = e => { if (e.target.checked) startLive(false); else { setLiveUI(false); store.set("ht3d.live", false); setStatus("Live off — manual sliders. Turn on to resync."); } };
+  $("addrBtn").onclick = () => startLive(true);
+  $("addr").onkeydown = e => { if (e.key === "Enter") $("addrBtn").click(); };
+
+  // ---------- History & chart ----------
+  function sample() {
+    if (sim.t - lastSample < 120) return;
+    lastSample = sim.t;
+    hist.push({ t: sim.t, h: sim.hour(), T: sim.zones.map((z, i) => sim.tempF(i)), out: sim.ctl.outF, fire: sim.on ? Math.max(sim.fire, 0.05) : 0 });
+    while (hist.length && sim.t - hist[0].t > 24 * 3600) hist.shift();
+  }
+  const chart = $("chart"), cctx = chart.getContext("2d");
+  let hoverX = null;
+  chart.onmousemove = e => { hoverX = e.clientX - chart.getBoundingClientRect().left; };
+  chart.onmouseleave = () => { hoverX = null; $("chartTip").style.display = "none"; };
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1, W = chart.clientWidth, H = chart.clientHeight;
+    if (chart.width !== W * dpr) { chart.width = W * dpr; chart.height = H * dpr; }
+    cctx.setTransform(dpr, 0, 0, dpr, 0, 0); cctx.clearRect(0, 0, W, H);
+    const L = 30, R = 6, T = 6, B = 26, pw = W - L - R, ph = H - T - B, t1 = sim.t, t0 = t1 - 24 * 3600;
+    const roomIdx = sim.zones.map((z, i) => i).filter(i => sim.zones[i].kind === "room");
+    let lo = 1e9, hi = -1e9;
+    hist.forEach(s => { roomIdx.forEach(i => { lo = Math.min(lo, s.T[i]); hi = Math.max(hi, s.T[i]); }); lo = Math.min(lo, s.out); hi = Math.max(hi, s.out); });
+    if (!hist.length) { lo = 30; hi = 80; }
+    lo = Math.floor((lo - 2) / 10) * 10; hi = Math.ceil((hi + 2) / 10) * 10;
+    const X = t => L + (t - t0) / (t1 - t0) * pw, Y = v => T + (1 - (v - lo) / (hi - lo)) * ph;
+    cctx.font = "10px system-ui, sans-serif"; cctx.fillStyle = "#9c9c9c"; cctx.textAlign = "right"; cctx.textBaseline = "middle";
+    cctx.strokeStyle = "rgba(148,163,184,0.12)"; cctx.lineWidth = 1;
+    for (let v = lo; v <= hi; v += 10) { const y = Math.round(Y(v)) + 0.5; cctx.beginPath(); cctx.moveTo(L, y); cctx.lineTo(L + pw, y); cctx.stroke(); cctx.fillText(v + "°", L - 4, y); }
+    cctx.textAlign = "center"; cctx.textBaseline = "top";
+    const hNow = sim.hour();
+    for (let k = 0; k <= 24; k++) { const hh = ((hNow - k) % 24 + 24) % 24, hr = Math.floor(hh + 1e-9), tTick = t1 - k * 3600 - (hh - hr) * 3600; if (hr % 6 === 0 && tTick >= t0) cctx.fillText(String(hr).padStart(2, "0") + ":00", X(tTick), T + ph + 12); }
+    hist.forEach((s, i) => { if (!i || !s.fire) return; const p0 = hist[i - 1]; cctx.fillStyle = `rgba(100,116,139,${0.15 + 0.85 * s.fire})`; cctx.fillRect(X(p0.t), T + ph + 2, Math.max(1, X(s.t) - X(p0.t)), 6); });
+    cctx.save(); cctx.beginPath(); cctx.rect(L, T, pw, ph); cctx.clip();
+    cctx.setLineDash([3, 3]); cctx.strokeStyle = "#9ca3af"; cctx.lineWidth = 1.5; cctx.beginPath();
+    hist.forEach((s, i) => i ? cctx.lineTo(X(s.t), Y(s.out)) : cctx.moveTo(X(s.t), Y(s.out))); cctx.stroke(); cctx.setLineDash([]);
+    roomIdx.slice().reverse().forEach(zi => {
+      const z = sim.zones[zi]; cctx.strokeStyle = colorOf[z.id]; cctx.lineWidth = z.id === selected ? 2.6 : (colorOf[z.id] === OTHER ? 1.2 : 2); cctx.lineJoin = "round"; cctx.beginPath();
+      hist.forEach((s, i) => i ? cctx.lineTo(X(s.t), Y(s.T[zi])) : cctx.moveTo(X(s.t), Y(s.T[zi]))); cctx.stroke();
+    });
+    cctx.restore();
+    const tip = $("chartTip");
+    if (hoverX !== null && hist.length > 1 && hoverX >= L && hoverX <= L + pw) {
+      const tq = t0 + (hoverX - L) / pw * (t1 - t0); let best = hist[0]; for (const s of hist) if (Math.abs(s.t - tq) < Math.abs(best.t - tq)) best = s;
+      const x = Math.round(X(best.t)) + 0.5;
+      cctx.strokeStyle = "rgba(226,232,240,0.5)"; cctx.lineWidth = 1; cctx.beginPath(); cctx.moveTo(x, T); cctx.lineTo(x, T + ph); cctx.stroke();
+      roomIdx.forEach(zi => { cctx.fillStyle = colorOf[sim.zones[zi].id]; cctx.strokeStyle = "#0f172a"; cctx.lineWidth = 2; cctx.beginPath(); cctx.arc(x, Y(best.T[zi]), 4, 0, 7); cctx.fill(); cctx.stroke(); });
+      const hh = Math.floor(best.h), mm = Math.floor((best.h - hh) * 60);
+      tip.innerHTML = `<b>${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}</b> · outdoor ${Math.round(best.out)}°F · burner ${best.fire > 0 ? Math.round(best.fire * 100) + "%" : "pilot"}<br>` +
+        sim.zones.map((z, zi) => `<span style="color:${colorOf[z.id]}">●</span> ${esc(z.name)} ${best.T[zi].toFixed(1)}°F`).join("<br>");
+      tip.style.display = "block"; const tw = tip.offsetWidth; tip.style.left = Math.min(W - tw, Math.max(0, x + 10 - (x > W / 2 ? tw + 20 : 0))) + "px"; tip.style.top = "4px";
+    } else tip.style.display = "none";
+  }
+
+  // ---------- Panel refresh ----------
+  function refreshPanel() {
+    const h = sim.hour(), hh = Math.floor(h), mm = Math.floor((h - hh) * 60), night = h >= 22 || h < 6;
+    $("clock").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+    $("dayNight").textContent = (night ? "Night" : "Day") + " · " + (live.on ? (live.tz || "local") : "Day " + sim.dayNum());
+    if (sim.ctl.auto || sim.outdoorFn) outSlider.value = Math.round(sim.ctl.outF);
+    tstatSlider.value = sim.ctl.baseSetF ?? sim.ctl.setF;
+    $("outVal").textContent = sim.outdoorFn ? sim.ctl.outF.toFixed(1) : sim.ctl.outF;
+    $("tstatVal").textContent = sim.ctl.setF + (sim.ctl.baseSetF != null && sim.ctl.setF !== sim.ctl.baseSetF ? " (setback)" : "");
+    if (sim.outdoorFn) $("windIn").value = Math.round(sim.ctl.windMph);
+    const st = sim.stats; if (!st) return;
+    const btuh = st.QhW * W2BTU, pct = Math.round(sim.fire * 100), hs = $("heaterState");
+    if (!sim.on && sim.fire < 0.02) { hs.textContent = "PILOT ONLY"; hs.style.color = "#9ca3af"; }
+    else if (sim.fire > 0.97) { hs.textContent = "HIGH FIRE"; hs.style.color = "#fbbf24"; }
+    else if (!sim.on) { hs.textContent = "SHUTTING DOWN"; hs.style.color = "#9ca3af"; }
+    else { hs.textContent = "MODULATING " + pct + "%"; hs.style.color = "#fdba74"; }
+    $("fireBar").style.width = pct + "%";
+    $("heaterBtu").textContent = fmt(Math.round(btuh / 100) * 100) + " BTU/h";
+    $("heaterSensor").textContent = "sensing " + sim.tempF(sim.heaterIdx).toFixed(1) + " °F";
+    sim.zones.forEach((z, i) => {
+      const F = sim.tempF(i), t = $("t_" + z.id); if (!t) return;
+      t.textContent = F.toFixed(1) + "°"; t.style.color = tempHex(F);
+      let r = 0; if (hist.length > 1) { const ref = hist.find(s => sim.t - s.t <= 1800) || hist[0], dtH = (sim.t - ref.t) / 3600; if (dtH > 0.05) r = (F - ref.T[i]) / dtH; }
+      $("tr_" + z.id).textContent = Math.abs(r) < 0.05 ? "steady" : (r > 0 ? "▲ " : "▼ ") + Math.abs(r).toFixed(1) + "°/h";
+    });
+    const fl = sim.flows();
+    sim.zones.forEach((z, i) => {
+      const u = $("fu_" + z.id); if (!u) return;
+      u.textContent = fl[i].up > 0.5 ? fmt(fl[i].up) : "–"; $("fd_" + z.id).textContent = fl[i].down > 0.5 ? fmt(fl[i].down) : "–";
+      $("fh_" + z.id).textContent = fmt(Math.round(fl[i].heat / 10) * 10);
+    });
+    sim.links.filter(l => l.kind === "stair").forEach(l => { const c = sim.cfm(l), el = $("fst_" + l.id); if (el) el.textContent = sim.ctl.open[l.id] > 0 ? `${c >= 0 ? "↑" : "↓"}${fmt(Math.abs(c))} / ⇅${fmt(sim.xcfm(l))} CFM` : "door closed"; });
+    if ($("fattic")) { const cf = sim.links.filter(l => l.kind === "ceilLeak").reduce((t, l) => t + sim.cfm(l), 0); $("fattic").textContent = `${cf >= 0 ? "↑" : "↓"}${fmt(Math.abs(cf))} CFM`; }
+    const Lz = st.loss, items = [["Heater output", st.QhW], ["Walls", Lz.walls], ["Windows", Lz.windows], ["Ceilings → attic", Lz.ceilings], ["Air leakage (incl. attic)", Lz.infil], ["Ground (walls+slab)", Lz.ground]];
+    const storage = st.QhW - (Lz.walls + Lz.windows + Lz.ceilings + Lz.infil + Lz.ground);
+    items.push([storage >= 0 ? "Warming the house" : "House cooling", Math.abs(storage)]);
+    const mx = Math.max(...items.map(i => Math.abs(i[1])), 1);
+    $("balance").innerHTML = items.map(([k, v], i) => `<div class="barrow"><span style="color:${i === 0 ? "#fdba74" : "#cbd5e1"}">${k}</span><div class="b"><div style="width:${Math.max(0, v) / mx * 100}%;${i === 0 ? "background:#e76624" : ""}"></div></div><span class="v">${fmt(Math.round(v * W2BTU / 10) * 10)}</span></div>`).join("") + `<div style="color:var(--text3);font-size:10px">BTU/h</div>`;
+    $("gasToday").textContent = fuelQty(sim.gasToday) + " · $" + cost(sim.gasToday).toFixed(2);
+    $("gasRate").textContent = fuelQty(btuh * 24) + "/day · $" + cost(btuh * 24).toFixed(2) + "/day";
+    renderInfo(fl);
+  }
+
+  function renderInfo(fl) {
+    const info = $("info");
+    if (!selected) { info.innerHTML = `<div class="title">Navigate</div><div class="kv"><span>Rotate</span><span>left-drag</span></div><div class="kv"><span>Pan</span><span>right-drag</span></div><div class="kv"><span>Zoom</span><span>scroll</span></div><div class="hint">Click a room or the attic for its heat budget. Orange air = warm, blue = cool; particle density follows the computed airflow.</div>`; return; }
+    const i = sim.zones.findIndex(z => z.id === selected); if (i < 0) { selected = null; return; }
+    const z = sim.zones[i], D = sim.derived()[i], F = sim.tempF(i), W = W2BTU, r10 = v => fmt(Math.round(v * W / 10) * 10);
+    let rows = `<div class="kv"><span>Air temperature</span><span style="color:${tempHex(F)};font-weight:700">${F.toFixed(1)} °F</span></div>` +
+      `<div class="kv"><span>Floor → ceiling</span><span>${sim.tempAtF(i, z.floor).toFixed(1)} → ${sim.tempAtF(i, z.floor + z.height).toFixed(1)} °F</span></div>` +
+      `<div class="kv"><span>Structure</span><span>${C2F(sim.Tm[i]).toFixed(1)} °F</span></div><div class="kv"><span>Floor area</span><span>${fmt(z.area)} ft²</span></div>`;
+    if (z.kind === "attic") {
+      const a = sim.stats.attic, leakIn = sim.links.filter(l => l.kind === "ceilLeak").reduce((t, l) => t + sim.cfm(l), 0);
+      rows += `<div class="kv"><span>Warm air leaking in from rooms</span><span>${fmt(leakIn)} CFM</span></div>` +
+        `<div class="kv"><span>Ceiling conduction in</span><span>${r10(sim.stats.loss.ceilings)} BTU/h</span></div>` +
+        `<div class="kv"><span>Sun on roof</span><span>${fmt(a.sun)} W/m² → ${r10(a.solar)} BTU/h</span></div>` +
+        `<div class="kv"><span>Lost through roof</span><span>${r10(a.roofLoss)} BTU/h</span></div><div class="kv"><span>Lost via vents + wind</span><span>${r10(a.vent)} BTU/h</span></div>`;
+    } else {
+      const env = (D.UAwall + D.UAwin) * (sim.T[i] - sim.Tout) + D.UAground * (sim.T[i] - HouseUtil.F2C(sim.cfg.envelope.groundF));
+      const ceilT = sim.atticIdx >= 0 ? sim.T[sim.atticIdx] : sim.Tout, ceil = D.UAceil * (sim.T[i] - ceilT);
+      const ceilLeak = sim.links.filter(l => l.kind === "ceilLeak" && l.a === i).reduce((t, l) => t + sim.cfm(l), 0);
+      const doorQ = sim.links.filter(l => l.kind === "door" && (l.a === i || l.b === i)).reduce((t, l) => t + (l.b === i ? l.qB : -l.qB), 0);
+      rows += `<div class="kv"><span>Exterior wall / windows</span><span>${fmt(z.extLen * z.height)} / ${fmt(z.win)} ft²</span></div>` +
+        `<div class="kv"><span>Heat from floor below</span><span>${fmt(Math.round(fl[i].heat / 10) * 10)} BTU/h</span></div>` +
+        `<div class="kv"><span>Walls + windows + ground loss</span><span>${r10(env)} BTU/h</span></div>` +
+        (z.ceilExposed > 0.5 ? `<div class="kv"><span>Ceiling to ${sim.atticIdx >= 0 ? "attic" : "outdoors"}</span><span>${r10(ceil)} BTU/h, leak ${fmt(ceilLeak)} CFM</span></div>` : "") +
+        `<div class="kv"><span>Net via doors</span><span>${doorQ >= 0 ? "+" : ""}${r10(doorQ)} BTU/h</span></div>`;
+      if (i === sim.heaterIdx) rows += `<div class="kv"><span>Heater</span><span>${r10(sim.stats.QhW)} BTU/h</span></div><div class="kv"><span>Hot ceiling layer</span><span>+${(sim.strat[i] * 1.8).toFixed(1)} °F</span></div>`;
+    }
+    info.innerHTML = `<div class="title" style="color:${colorOf[z.id]}">● ${esc(z.name)}</div>${rows}<div class="hint">Click again to deselect.</div>`;
+  }
+
+  // ---------- Main loop ----------
+  function advance(dt) { while (dt > 1e-9) { const h = Math.min(120, dt); sim.step(h); sample(); dt -= h; } }
+  let last = performance.now(), panelAcc = 1, chartAcc = 1, statAcc = 0;
+  function loop(now) {
+    const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+    if (warming) { }
+    else if (live.on) { const lag = (Date.now() - sim.clockRef.epochMs) / 1000 - sim.t; if (lag > 0) advance(Math.min(lag, 48 * 3600)); statAcc += dtReal; if (statAcc > 30) { statAcc = 0; liveStatusLine(); } }
+    else if (!paused) advance(dtReal * speed);
+    panelAcc += dtReal; chartAcc += dtReal;
+    if (panelAcc > 0.15) { panelAcc = 0; refreshPanel(); }
+    if (chartAcc > 0.25) { chartAcc = 0; drawChart(); }
+    if (window.view3d) view3d.frame(dtReal);
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Builder ----------
+  let draft = null, planLevel = 0;
+  const B = {
+    open() { draft = clone(sim.cfg); planLevel = Math.min(planLevel, draft.levels.length - 1); renderBuilder(); $("builder").classList.add("open"); },
+    close() { $("builder").classList.remove("open"); }
+  };
+  $("openBuilder").onclick = () => B.open();
+  $("bdCancel").onclick = () => B.close();
+  $("builder").onkeydown = e => { if (e.key === "Escape") B.close(); };
+  $("bdApply").onclick = () => {
+    const v = HouseUtil.validate(draft);
+    if (v.errors.length) { renderWarnings(); return; }
+    store.set("ht3d.house", draft); loadConfig(draft, true); B.close();
+  };
+  $("bdPreset").onclick = () => { draft = clone(PRESET); planLevel = 0; renderBuilder(); };
+  $("bdExport").onclick = () => {
+    const blob = new Blob([JSON.stringify(draft, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (draft.name || "house").replace(/[^\w\-]+/g, "_") + ".json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $("bdImport").onclick = () => $("bdFile").click();
+  $("bdFile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const c = JSON.parse(await f.text()); if (!c.levels || !c.rooms) throw new Error("missing levels/rooms"); draft = Object.assign(clone(PRESET), c); planLevel = 0; renderBuilder(); }
+    catch (err) { alertWarn("Couldn't read that file: " + err.message); }
+    e.target.value = "";
+  };
+  function alertWarn(msg) { $("warnings").innerHTML = `<div class="e">${esc(msg)}</div>`; }
+  $("qsGo").onclick = () => {
+    draft = HouseUtil.generate({ sqft: +$("qsSqft").value || 1200, levels: +$("qsLevels").value || 1, roomsPer: +$("qsRooms").value || 5, ceil: +$("qsCeil").value || 8,
+      basement: $("qsBsmt").value === "1", winPct: +$("qsWin").value || 12, returns: $("qsRet").value });
+    planLevel = 0; renderBuilder();
+  };
+  document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+    const k = b.dataset.add, d = draft, lv = d.levels[planLevel] || d.levels[0];
+    const uid = p => { let n = 1; while ([...d.rooms, ...d.openings, ...d.doors, ...d.levels].some(o => o.id === p + n)) n++; return p + n; };
+    if (k === "levels") d.levels.push({ id: uid("L"), name: "Level " + (d.levels.length + 1), height: 8, belowGrade: 0 });
+    if (k === "rooms") { const same = d.rooms.filter(r => r.level === lv.id), mx = same.length ? Math.max(...same.map(r => r.x + r.w)) : 0, z = same.length ? Math.min(...same.map(r => r.z)) : 0; d.rooms.push({ id: uid("room"), name: "New room", level: lv.id, x: +mx.toFixed(1), z, w: 10, d: 10, win: 12 }); }
+    if (k === "openings") { const up = d.rooms.find(r => r.level === lv.id && d.levels.findIndex(l => l.id === r.level) > 0) || d.rooms[d.rooms.length - 1]; const li = d.levels.findIndex(l => l.id === up.level); const below = d.rooms.find(r => d.levels.findIndex(l => l.id === r.level) === li - 1 && up.x + up.w / 2 >= r.x && up.x + up.w / 2 <= r.x + r.w && up.z + up.d / 2 >= r.z && up.z + up.d / 2 <= r.z + r.d) || d.rooms[0];
+      d.openings.push({ id: uid("op"), type: "supply", from: below.id, to: up.id, x: +(up.x + up.w / 2).toFixed(1), z: +(up.z + up.d / 2).toFixed(1), wIn: 12, hIn: 8, rot: 0, drop: 0 }); }
+    if (k === "doors") { const rs = d.rooms.filter(r => r.level === lv.id); let pair = null; for (const a of rs) for (const b2 of rs) if (!pair && a !== b2 && HouseUtil.sharedWall(a, b2)) pair = [a, b2]; pair = pair || [rs[0], rs[1] || rs[0]]; d.doors.push({ id: uid("door"), a: pair[0].id, b: pair[1].id, w: 3, h: 6.67, pos: null, open: true, undercutIn2: 23 }); }
+    renderBuilder();
+  });
+
+  function editTable(el, rows, cols, onDel) {
+    el.innerHTML = `<tr>${cols.map(c => `<th>${c.label}</th>`).join("")}<th></th></tr>`;
+    rows.forEach((row, ri) => {
+      const tr = document.createElement("tr");
+      cols.forEach(c => {
+        const td = document.createElement("td"); let inp;
+        if (c.type === "select") { inp = document.createElement("select"); (typeof c.options === "function" ? c.options(row) : c.options).forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; inp.appendChild(o); }); inp.value = row[c.key] ?? ""; }
+        else if (c.type === "check") { inp = document.createElement("input"); inp.type = "checkbox"; inp.checked = !!row[c.key]; }
+        else { inp = document.createElement("input"); inp.type = c.type === "num" ? "number" : "text"; if (c.step) inp.step = c.step; inp.value = row[c.key] ?? ""; if (c.ph) inp.placeholder = c.ph; if (c.w) inp.style.width = c.w + "px"; }
+        inp.onchange = () => {
+          let v = c.type === "check" ? inp.checked : inp.value;
+          if (c.type === "num") v = inp.value === "" ? null : parseFloat(inp.value);
+          if (c.type === "select" && c.numeric) v = parseFloat(v);
+          const old = row[c.key]; row[c.key] = v;
+          if (c.onSet) c.onSet(row, old, v);
+          renderBuilder(true);
+        };
+        td.appendChild(inp); tr.appendChild(td);
+      });
+      const td = document.createElement("td"), del = document.createElement("button"); del.className = "del"; del.textContent = "✕"; del.title = "Delete";
+      del.onclick = () => { onDel(ri); renderBuilder(); }; td.appendChild(del); tr.appendChild(td);
+      el.appendChild(tr);
+    });
+  }
+
+  function renderBuilder(soft) {
+    const d = draft;
+    const lvOpts = () => d.levels.map(l => [l.id, l.name]);
+    const roomOpts = () => d.rooms.map(r => [r.id, `${r.name} (${(d.levels.find(l => l.id === r.level) || {}).name || "?"})`]);
+    const renameRefs = (key, oldId, newId) => {
+      if (key === "level") d.rooms.forEach(r => { if (r.level === oldId) r.level = newId; });
+      if (key === "room") { d.openings.forEach(o => { if (o.from === oldId) o.from = newId; if (o.to === oldId) o.to = newId; }); d.doors.forEach(x => { if (x.a === oldId) x.a = newId; if (x.b === oldId) x.b = newId; }); if (d.heater.room === oldId) d.heater.room = newId; }
+    };
+    if (!soft) {
+      editTable($("tLevels"), d.levels, [
+        { key: "id", label: "Id", type: "text", w: 50, onSet: (r, o, v) => renameRefs("level", o, v) }, { key: "name", label: "Name", type: "text" },
+        { key: "height", label: "Ceiling ht (ft)", type: "num", step: 0.5 }, { key: "belowGrade", label: "Below grade (ft)", type: "num", step: 0.5 }
+      ], i => { const id = d.levels[i].id; d.levels.splice(i, 1); d.rooms = d.rooms.filter(r => r.level !== id); pruneRefs(); });
+      editTable($("tRooms"), d.rooms, [
+        { key: "id", label: "Id", type: "text", w: 60, onSet: (r, o, v) => renameRefs("room", o, v) }, { key: "name", label: "Name", type: "text" },
+        { key: "level", label: "Level", type: "select", options: lvOpts },
+        { key: "x", label: "x (ft)", type: "num", step: 0.5 }, { key: "z", label: "z (ft)", type: "num", step: 0.5 },
+        { key: "w", label: "Width", type: "num", step: 0.5 }, { key: "d", label: "Depth", type: "num", step: 0.5 },
+        { key: "win", label: "Windows ft²", type: "num", step: 1 }
+      ], i => { d.rooms.splice(i, 1); pruneRefs(); });
+      editTable($("tOpen"), d.openings, [
+        { key: "type", label: "Type", type: "select", options: [["supply", "supply"], ["return", "return"], ["grille", "grille"], ["stair", "stair"], ["hatch", "hatch"]],
+          onSet: (r, o, v) => { if (v === "stair") { r.wIn = 36; r.hIn = 84; r.closedFt2 = 0.3; } if (v === "hatch") { r.to = "attic"; r.wIn = 22; r.hIn = 30; r.closedFt2 = 0.05; } if (v === "return" && !r.drop) r.drop = 6.5; } },
+        { key: "from", label: "From (lower room)", type: "select", options: roomOpts },
+        { key: "to", label: "To (upper room)", type: "select", options: () => [...roomOpts(), ["attic", "Attic"]] },
+        { key: "x", label: "x", type: "num", step: 0.1 }, { key: "z", label: "z", type: "num", step: 0.1 },
+        { key: "wIn", label: "W (in)", type: "num", step: 1 }, { key: "hIn", label: "L (in)", type: "num", step: 1 },
+        { key: "rot", label: "Rot", type: "select", numeric: true, options: [["0", "0°"], ["90", "90°"]] },
+        { key: "drop", label: "Return drop (ft)", type: "num", step: 0.5 }
+      ], i => d.openings.splice(i, 1));
+      editTable($("tDoors"), d.doors, [
+        { key: "a", label: "Room A", type: "select", options: roomOpts }, { key: "b", label: "Room B", type: "select", options: roomOpts },
+        { key: "w", label: "Width (ft)", type: "num", step: 0.1 }, { key: "h", label: "Height (ft)", type: "num", step: 0.1 },
+        { key: "pos", label: "Position", type: "num", step: 0.1, ph: "middle" }, { key: "undercutIn2", label: "Undercut in²", type: "num", step: 1 },
+        { key: "open", label: "Open", type: "check" }, { key: "always", label: "Always open", type: "check" }
+      ], i => d.doors.splice(i, 1));
+      const grid = (el, obj, fields) => {
+        el.innerHTML = "";
+        fields.forEach(f => {
+          const lab = document.createElement("label"); lab.textContent = f.label; let inp;
+          if (f.type === "select") { inp = document.createElement("select"); (typeof f.options === "function" ? f.options() : f.options).forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; inp.appendChild(o); }); inp.value = obj[f.key]; }
+          else if (f.type === "check") { inp = document.createElement("input"); inp.type = "checkbox"; inp.checked = !!obj[f.key]; }
+          else { inp = document.createElement("input"); inp.type = f.type === "text" ? "text" : "number"; inp.step = f.step || "any"; inp.value = obj[f.key] ?? ""; if (f.type === "text") inp.style.width = "130px"; }
+          inp.onchange = () => { obj[f.key] = f.type === "check" ? inp.checked : (f.type === "text" || (f.type === "select" && !f.numeric) ? inp.value : parseFloat(inp.value)); renderBuilder(true); };
+          lab.appendChild(inp); el.appendChild(lab);
+        });
+      };
+      grid($("heaterGrid"), d.heater, [
+        { key: "name", label: "Name", type: "text" }, { key: "room", label: "Room", type: "select", options: roomOpts },
+        { key: "maxBTU", label: "Max BTU/h", step: 500 }, { key: "pilotBTU", label: "Pilot BTU/h", step: 100 }, { key: "minMod", label: "Low fire (0–1)", step: 0.05 },
+        { key: "wall", label: "Against wall", type: "select", options: [["N", "North (−z)"], ["S", "South (+z)"], ["W", "West (−x)"], ["E", "East (+x)"]] },
+        { key: "pos", label: "Position along wall (ft)", step: 0.5 }]);
+      grid($("envGrid"), d.envelope, [
+        { key: "wallR", label: "Above-grade wall R", step: 1 }, { key: "winU", label: "Window U", step: 0.05 }, { key: "bsmtWallR", label: "Basement wall R", step: 1 },
+        { key: "slabU", label: "Slab U", step: 0.01 }, { key: "groundF", label: "Ground temp °F", step: 1 }, { key: "leakMult", label: "Leakage ×", step: 0.1 },
+        { key: "wallLeak", label: "Wall leaks ft²/1000 ft²", step: 0.05 }, { key: "rimLeak", label: "Rim leaks ft²/100 ft", step: 0.05 }, { key: "baseACH", label: "Wind ACH @6 mph", step: 0.05 }]);
+      grid($("atticGrid"), d.attic, [
+        { key: "enabled", label: "Attic zone", type: "check" }, { key: "ceilR", label: "Ceiling insulation R", step: 1 }, { key: "ceilLeak", label: "Ceiling leak ft²/1000 ft²", step: 0.05 },
+        { key: "ventRatio", label: "Attic vent 1/ratio (0 = none)", step: 50 }, { key: "ridge", label: "Ridge height (ft)", step: 0.5 }, { key: "roofU", label: "Roof deck U", step: 0.05 },
+        { key: "windACH", label: "Attic wind ACH @6 mph", step: 0.1 }, { key: "solarAbs", label: "Sun → attic fraction", step: 0.05 }, { key: "solarPeak", label: "Manual sun peak W/m²", step: 25 }]);
+      const nm = $("bdName");
+    }
+    $("cntLevels").textContent = d.levels.length; $("cntRooms").textContent = d.rooms.length; $("cntOpen").textContent = d.openings.length; $("cntDoors").textContent = d.doors.length;
+    // plan tabs
+    const tabs = $("planTabs"); tabs.innerHTML = "";
+    d.levels.forEach((l, i) => { const b = document.createElement("button"); b.textContent = l.name; b.className = i === planLevel ? "on" : ""; b.onclick = () => { planLevel = i; renderBuilder(true); }; tabs.appendChild(b); });
+    drawPlan(); renderWarnings();
+  }
+  function pruneRefs() {
+    const ids = new Set(draft.rooms.map(r => r.id));
+    draft.openings = draft.openings.filter(o => ids.has(o.from) && (o.to === "attic" || ids.has(o.to)));
+    draft.doors = draft.doors.filter(x => ids.has(x.a) && ids.has(x.b));
+    if (!ids.has(draft.heater.room) && draft.rooms[0]) draft.heater.room = draft.rooms[0].id;
+  }
+  function renderWarnings() {
+    const v = HouseUtil.validate(draft), w = $("warnings");
+    w.innerHTML = v.errors.map(e => `<div class="e">✕ ${esc(e)}</div>`).join("") + v.warnings.map(e => `<div class="w">⚠ ${esc(e)}</div>`).join("") +
+      (!v.errors.length && !v.warnings.length ? `<div class="ok">✓ Layout checks out.</div>` : "");
+    $("bdApply").disabled = v.errors.length > 0;
+    // summary
+    try {
+      const m = new HouseModel(draft), rooms = m.zones.filter(z => z.kind === "room");
+      const above = rooms.filter(z => !z.heavy).reduce((t, z) => t + z.area, 0), below = rooms.filter(z => z.heavy).reduce((t, z) => t + z.area, 0);
+      const ext = rooms.reduce((t, z) => t + z.extLen * z.height, 0), win = rooms.reduce((t, z) => t + z.win, 0), ceil = rooms.reduce((t, z) => t + z.ceilExposed, 0);
+      $("planSummary").innerHTML = `Above grade <b>${fmt(above)} ft²</b>${below ? ` · below grade ${fmt(below)} ft²` : ""} · exterior wall ${fmt(ext)} ft² · windows ${fmt(win)} ft² · ceiling under attic ${fmt(ceil)} ft²` +
+        (m.atticIdx >= 0 ? ` · attic vents ${draft.attic.ventRatio > 0 ? fmt(m.zones[m.atticIdx].area / draft.attic.ventRatio * 144) + " in² net" : "none"} · ceiling leakage ${fmt(draft.attic.ceilLeak / 1000 * ceil * draft.envelope.leakMult * 144)} in²` : "");
+    } catch (e) { $("planSummary").textContent = ""; }
+  }
+  function drawPlan() {
+    const cv = $("planCanvas"), ctx = cv.getContext("2d"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const d = draft; if (!d.rooms.length) return;
+    const lv = d.levels[planLevel]; if (!lv) return;
+    const all = d.rooms, minX = Math.min(...all.map(r => r.x)), maxX = Math.max(...all.map(r => r.x + r.w)), minZ = Math.min(...all.map(r => r.z)), maxZ = Math.max(...all.map(r => r.z + r.d));
+    const pad = 28, s = Math.min((W - 2 * pad) / (maxX - minX || 1), (H - 2 * pad) / (maxZ - minZ || 1));
+    const X = x => pad + (x - minX) * s + ((W - 2 * pad) - (maxX - minX) * s) / 2, Z = z => pad + (z - minZ) * s + ((H - 2 * pad) - (maxZ - minZ) * s) / 2;
+    // grid every 5 ft
+    ctx.strokeStyle = "rgba(148,163,184,0.08)"; ctx.lineWidth = 1;
+    for (let x = Math.ceil(minX / 5) * 5; x <= maxX; x += 5) { ctx.beginPath(); ctx.moveTo(X(x), Z(minZ)); ctx.lineTo(X(x), Z(maxZ)); ctx.stroke(); }
+    for (let z = Math.ceil(minZ / 5) * 5; z <= maxZ; z += 5) { ctx.beginPath(); ctx.moveTo(X(minX), Z(z)); ctx.lineTo(X(maxX), Z(z)); ctx.stroke(); }
+    // ghost of level below
+    const li = planLevel, below = li > 0 ? d.rooms.filter(r => r.level === d.levels[li - 1].id) : [];
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(148,163,184,0.35)";
+    below.forEach(r => ctx.strokeRect(X(r.x), Z(r.z), r.w * s, r.d * s)); ctx.setLineDash([]);
+    const rs = d.rooms.filter(r => r.level === lv.id);
+    rs.forEach((r, k) => {
+      ctx.fillStyle = "rgba(51,140,237,0.10)"; ctx.fillRect(X(r.x), Z(r.z), r.w * s, r.d * s);
+      ctx.strokeStyle = "#475569"; ctx.lineWidth = 1; ctx.strokeRect(X(r.x) + 0.5, Z(r.z) + 0.5, r.w * s - 1, r.d * s - 1);
+      // exterior walls / windows
+      const edges = HouseUtil.roomEdges(r, rs);
+      edges.forEach(e => e.extSegs.forEach(([a, b]) => {
+        ctx.strokeStyle = lv.belowGrade > 0 ? "#78716c" : (r.win > 0 ? "#7dd3fc" : "#cbd5e1"); ctx.lineWidth = 3; ctx.beginPath();
+        if (e.fixed === "z") { ctx.moveTo(X(a), Z(e.at)); ctx.lineTo(X(b), Z(e.at)); } else { ctx.moveTo(X(e.at), Z(a)); ctx.lineTo(X(e.at), Z(b)); }
+        ctx.stroke();
+      }));
+    });
+    // openings touching this level (as upper or lower room)
+    const ids = new Set(rs.map(r => r.id));
+    d.openings.forEach(o => {
+      if (!ids.has(o.from) && !ids.has(o.to)) return;
+      const R = HouseUtil.openingRect(o), col = { supply: "#f59e0b", return: "#338ced", grille: "#9ca3af", hatch: "#9ca3af", stair: "rgba(251,191,36,0.45)" }[o.type] || "#9ca3af";
+      ctx.fillStyle = col; ctx.fillRect(X(R.x0), Z(R.z0), Math.max(3, R.sx * s), Math.max(3, R.sz * s));
+      if (o.type === "stair") { ctx.strokeStyle = "#fbbf24"; ctx.strokeRect(X(R.x0), Z(R.z0), R.sx * s, R.sz * s); }
+    });
+    // doors
+    d.doors.forEach(x => {
+      const A = d.rooms.find(r => r.id === x.a), Bm = d.rooms.find(r => r.id === x.b); if (!A || !Bm || A.level !== lv.id) return;
+      const sw = HouseUtil.sharedWall(A, Bm); if (!sw) return;
+      const c = x.pos != null && x.pos >= sw.from && x.pos <= sw.to ? x.pos : (sw.from + sw.to) / 2, hw = x.w / 2;
+      ctx.strokeStyle = x.always || x.open ? "#86efac" : "#a16207"; ctx.lineWidth = 4; ctx.beginPath();
+      if (sw.axis === "x") { ctx.moveTo(X(sw.at), Z(c - hw)); ctx.lineTo(X(sw.at), Z(c + hw)); } else { ctx.moveTo(X(c - hw), Z(sw.at)); ctx.lineTo(X(c + hw), Z(sw.at)); }
+      ctx.stroke();
+    });
+    // heater
+    const hr = d.rooms.find(r => r.id === d.heater.room);
+    if (hr && hr.level === lv.id) {
+      const p = heaterPlan(d.heater, hr); ctx.fillStyle = "#e76624"; ctx.beginPath(); ctx.arc(X(p.x), Z(p.z), 6, 0, 7); ctx.fill();
+      ctx.fillStyle = "#fdba74"; ctx.font = "10px system-ui"; ctx.fillText("heater", X(p.x), Z(p.z) - 12);
+    }
+    // room labels last, on a dark backing so markers never hide them
+    rs.forEach(r => {
+      const cx = X(r.x + r.w / 2), cy = Z(r.z + r.d / 2), t1 = r.name, t2 = `${fmt(r.w, 1)}×${fmt(r.d, 1)} · ${fmt(r.w * r.d)} ft²`;
+      ctx.font = "600 11px system-ui"; const w1 = ctx.measureText(t1).width; ctx.font = "10px system-ui"; const w2 = ctx.measureText(t2).width;
+      ctx.fillStyle = "rgba(11,18,34,0.78)"; ctx.fillRect(cx - Math.max(w1, w2) / 2 - 4, cy - 14, Math.max(w1, w2) + 8, 28);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#e5e7eb"; ctx.font = "600 11px system-ui"; ctx.fillText(t1, cx, cy - 6);
+      ctx.fillStyle = "#94a3b8"; ctx.font = "10px system-ui"; ctx.fillText(t2, cx, cy + 7);
+    });
+    // compass + scale
+    ctx.fillStyle = "#64748b"; ctx.font = "10px system-ui"; ctx.textAlign = "left"; ctx.fillText("N ↑ (−z)   x → east", 8, 12);
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, H - 10); ctx.lineTo(8 + 10 * s, H - 10); ctx.stroke(); ctx.fillText("10 ft", 12 + 10 * s, H - 10);
+  }
+  function heaterPlan(h, r) {
+    const along = (a0, a1) => (h.pos != null && h.pos >= a0 && h.pos <= a1 ? h.pos : (a0 + a1) / 2);
+    if (h.wall === "S") return { x: along(r.x, r.x + r.w), z: r.z + r.d - 0.75, rot: Math.PI };
+    if (h.wall === "W") return { x: r.x + 0.75, z: along(r.z, r.z + r.d), rot: Math.PI / 2 };
+    if (h.wall === "E") return { x: r.x + r.w - 0.75, z: along(r.z, r.z + r.d), rot: -Math.PI / 2 };
+    return { x: along(r.x, r.x + r.w), z: r.z + 0.75, rot: 0 };
+  }
+  window.heaterPlan = heaterPlan;
+  window.addEventListener("resize", () => { if ($("builder").classList.contains("open")) drawPlan(); });
+
+  // ---------- Auto-build from an address ----------
+  let abFound = null;    // { footprint, tags, loc }
+  const abSet = (id, v) => { const el = $(id); if (v != null && v !== "" && !isNaN(v)) el.value = v; };
+  function abLinks(addr) {
+    if (!addr) { $("abLinks").textContent = "enter an address first"; return; }
+    const z = "https://www.zillow.com/homes/" + encodeURIComponent(addr.replace(/,/g, "").trim().replace(/\s+/g, "-")) + "_rb/";
+    const g = site => "https://www.google.com/search?q=" + encodeURIComponent(addr + " site:" + site);
+    $("abLinks").innerHTML = `<a class="lk" target="_blank" rel="noopener" href="${z}">Zillow ↗</a><a class="lk" target="_blank" rel="noopener" href="${g("realtor.com")}">Realtor.com ↗</a><a class="lk" target="_blank" rel="noopener" href="${g("redfin.com")}">Redfin ↗</a>`;
+  }
+  function eraLine() {
+    const y = parseFloat($("abYear").value), e = HouseUtil.eraEnvelope(isFinite(y) ? y : null);
+    $("abEra").innerHTML = `Envelope assumed for <b>${e.era}</b> construction${isFinite(y) ? "" : " (no year given)"}: walls R-${e.wallR}, ceiling R-${e.ceilR}, windows U-${e.winU}, leakage ×${e.leakMult}. You can edit all of it after building.`;
+  }
+  $("abYear").oninput = eraLine;
+  $("abAddr").oninput = () => abLinks($("abAddr").value.trim());
+  $("abAddr").onkeydown = e => { if (e.key === "Enter") $("abFind").click(); };
+  async function overpass(lat, lon) {
+    const q = `[out:json][timeout:25];(way["building"](around:90,${lat},${lon});relation["building"](around:90,${lat},${lon}););out tags geom;`;
+    const eps = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+    let lastErr = new Error("no map server answered");
+    for (let k = 0; k < eps.length; k++) {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
+      $("abFoot").textContent = `Looking up the building outline${k ? " (trying backup map server " + k + ")" : ""}…`;
+      try {
+        const r = await fetch(eps[k], { method: "POST", signal: ac.signal, body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+        const t = await r.text(); clearTimeout(tm);
+        if (r.ok && t.trim()[0] === "{") return JSON.parse(t);
+        lastErr = new Error("HTTP " + r.status);
+      } catch (e) { clearTimeout(tm); lastErr = e.name === "AbortError" ? new Error("timed out") : e; }
+    }
+    throw lastErr;
+  }
+  function pickBuilding(els, lat, lon) {
+    const polys = [];
+    for (const el of els || []) {
+      let ring = null;
+      if (el.type === "way" && el.geometry) ring = el.geometry.map(p => [p.lon, p.lat]);
+      if (el.type === "relation" && el.members) { const outs = el.members.filter(m => m.role === "outer" && m.geometry).map(m => m.geometry.map(p => [p.lon, p.lat])); if (outs.length) ring = outs.sort((a, b) => b.length - a.length)[0]; }
+      if (!ring || ring.length < 4) continue;
+      const t = el.tags || {}, kind = (t.building || "yes").toLowerCase();
+      const inside = (() => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; })();
+      const cx = ring.reduce((t, p) => t + p[0], 0) / ring.length, cy = ring.reduce((t, p) => t + p[1], 0) / ring.length;
+      const dist = Math.hypot((cx - lon) * Math.cos(lat * Math.PI / 180), cy - lat) * 111320;
+      const minor = /garage|shed|carport|roof|hut|greenhouse|kiosk/.test(kind);
+      polys.push({ ring, tags: t, kind, inside, dist, minor, score: (inside ? 0 : 100) + (minor ? 1000 : 0) + dist });
+    }
+    polys.sort((a, b) => a.score - b.score);
+    return polys;
+  }
+  function abDrawMap() {
+    const cv = $("abMap"); if (!abFound || !abFound.cands || !abFound.cands.length) { cv.style.display = "none"; return; }
+    cv.style.display = "block";
+    const ctx = cv.getContext("2d"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const all = abFound.cands.flatMap(c => c.fp.pts).concat([[0, 0]]);
+    const x0 = Math.min(...all.map(p => p[0])) - 15, x1 = Math.max(...all.map(p => p[0])) + 15, z0 = Math.min(...all.map(p => p[1])) - 15, z1 = Math.max(...all.map(p => p[1])) + 15;
+    const sc = Math.min(W / (x1 - x0), H / (z1 - z0)), ox = (W - (x1 - x0) * sc) / 2, oz = (H - (z1 - z0) * sc) / 2;
+    abFound.map = { sc, ox, oz, x0, z0 };
+    const X = x => ox + (x - x0) * sc, Z = z => oz + (z - z0) * sc;
+    abFound.cands.forEach((c, i) => {
+      const sel = i === abFound.sel; ctx.beginPath(); c.fp.pts.forEach(([x, z], k) => k ? ctx.lineTo(X(x), Z(z)) : ctx.moveTo(X(x), Z(z))); ctx.closePath();
+      ctx.fillStyle = sel ? "rgba(231,102,36,0.55)" : (c.minor ? "rgba(100,116,139,0.25)" : "rgba(51,140,237,0.30)"); ctx.fill();
+      ctx.strokeStyle = sel ? "#fdba74" : "#475569"; ctx.lineWidth = sel ? 2 : 1; ctx.stroke();
+    });
+    ctx.fillStyle = "#f8fafc"; ctx.beginPath(); ctx.arc(X(0), Z(0), 4, 0, 7); ctx.fill();
+    ctx.fillStyle = "#94a3b8"; ctx.font = "10px system-ui"; ctx.textAlign = "left"; ctx.fillText("● address pin · orange = selected · click your house", 6, H - 6);
+  }
+  window.__abState = () => abFound;
+  $("abMap") && ($("abMap").onclick = e => {
+    if (!abFound || !abFound.map) return;
+    const r = $("abMap").getBoundingClientRect(), m = abFound.map, x = (e.clientX - r.left - m.ox) / m.sc + m.x0, z = (e.clientY - r.top - m.oz) / m.sc + m.z0;
+    const pip = (pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+    let k = abFound.cands.findIndex(c => pip(c.fp.pts));
+    if (k < 0) { let best = 1e9; abFound.cands.forEach((c, i) => { const cx = c.fp.pts.reduce((t, p) => t + p[0], 0) / c.fp.pts.length, cz = c.fp.pts.reduce((t, p) => t + p[1], 0) / c.fp.pts.length, d = Math.hypot(cx - x, cz - z); if (d < best) { best = d; k = i; } }); }
+    abSelect(k);
+  });
+  function abSelect(k) {
+    const c = abFound.cands[k]; if (!c) return;
+    abFound.sel = k; abFound.footprint = c.fp; abFound.tags = c.tags;
+    const fp = c.fp, t = c.tags, loc = abFound.loc;
+    const lv = parseFloat(t["building:levels"]), roof = (t["roof:shape"] || "").toLowerCase(), yr = parseInt(t.start_date || t["building:start_date"] || "", 10);
+    if (isFinite(lv) && !$("abPaste").value.trim()) $("abStories").value = String(Math.min(3, Math.max(1, Math.round(lv * 2) / 2)));
+    if (/flat/.test(roof)) $("abRoof").value = "flat"; else if (/hip/.test(roof)) $("abRoof").value = "hip";
+    if (isFinite(yr) && yr > 1700 && !$("abYear").value) { $("abYear").value = yr; eraLine(); }
+    $("abFoot").innerHTML = `📍 ${esc(loc.label)}${loc.exact ? "" : " (approximate)"}<br><span class="ok">✓ Building selected</span>: <b>${fmt(fp.boxW, 0)} × ${fmt(fp.boxD, 0)} ft</b> outline, <b>${fmt(fp.area)} ft²</b> footprint` +
+      (fp.fill < 0.85 ? ` (irregular, modelled as ${fmt(fp.w, 0)} × ${fmt(fp.d, 0)} ft)` : "") +
+      `${isFinite(lv) ? ` · ${lv} level${lv > 1 ? "s" : ""} mapped` : ""}${roof ? " · " + esc(roof) + " roof" : ""} · ${esc(c.kind)}` +
+      (c.inside ? " under the pin." : `, ${Math.round(c.dist)} m from the pin — <b>if this isn't your house, click it on the map.</b>`) + ` <span style="color:var(--text3)">© OpenStreetMap contributors</span>`;
+    abDrawMap();
+  }
+  $("abFind").onclick = async () => {
+    const addr = $("abAddr").value.trim(); if (!addr) { $("abFoot").innerHTML = `<span class="bad">Type an address first.</span>`; return; }
+    abLinks(addr); abFound = null;
+    $("abFoot").textContent = "Finding the address…";
+    try {
+      const loc = await geocode(addr);
+      $("abFoot").textContent = "Looking up the building outline…";
+      const j = await overpass(loc.lat, loc.lon), cands = pickBuilding(j.elements, loc.lat, loc.lon);
+      if (!cands.length) { abFound = { loc }; abDrawMap(); $("abFoot").innerHTML = `📍 ${esc(loc.label)}<br><span class="bad">No building outline is mapped here yet.</span> The size will be estimated from the square footage instead.`; return; }
+      cands.forEach(c => { c.fp = HouseUtil.footprintFromPolygon(c.ring, loc.lat, loc.lon); });
+      const near = cands.filter(c => c.dist <= cands[0].dist * 1.6 + 25).slice(0, 8);
+      abFound = { loc, cands: near, sel: 0 };
+      abSelect(0);
+      if (!$("addr").value.trim()) $("addr").value = addr;
+      return;
+    } catch (e) {
+      $("abFoot").innerHTML = `<span class="bad">Couldn't reach the map service (${esc(e.message)}).</span> You can still build from the facts below — the size will be estimated.`;
+    }
+  };
+  $("abPaste").oninput = () => {
+    const f = HouseUtil.parseListing($("abPaste").value), bits = [];
+    if (f.beds != null) { abSet("abBeds", f.beds); bits.push(f.beds + " bd"); }
+    if (f.baths != null) { abSet("abBaths", f.baths); bits.push(f.baths + " ba"); }
+    if (f.sqft != null) { abSet("abSqft", f.sqft); bits.push(fmt(f.sqft) + " ft²"); }
+    if (f.year != null) { abSet("abYear", f.year); bits.push("built " + f.year); }
+    if (f.stories != null) { $("abStories").value = String([1, 1.5, 2, 2.5, 3].reduce((b, v) => Math.abs(v - f.stories) < Math.abs(b - f.stories) ? v : b, 1)); bits.push(f.stories + " stories"); }
+    if (f.basement != null) { $("abBsmt").value = f.basement ? "1" : "0"; bits.push(f.basement ? "basement" + (f.basementFinished ? " (finished)" : "") : "no basement"); }
+    if (f.roof) { $("abRoof").value = f.roof; bits.push(f.roof + " roof"); }
+    if (f.style) bits.push(esc(f.style));
+    if (f.heating) bits.push("heat: " + esc(f.heating));
+    $("abParsed").innerHTML = bits.length ? `<span class="ok">✓ Read:</span> ${bits.join(" · ")}` : ($("abPaste").value.trim() ? `<span class="bad">No facts recognised yet — try copying the "Facts & features" section.</span>` : "");
+    eraLine();
+  };
+  $("abBuild").onclick = () => {
+    const n = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : undefined; };
+    const addr = $("abAddr").value.trim();
+    const f = { footprint: abFound && abFound.footprint, sqft: n("abSqft"), stories: n("abStories"), basement: $("abBsmt").value === "1", beds: n("abBeds"), baths: n("abBaths"),
+      year: n("abYear"), ceil: n("abCeil") || 8, roof: $("abRoof").value, lat: abFound && abFound.loc ? abFound.loc.lat : undefined, heater: draft.heater,
+      label: addr ? addr.split(",")[0] : "Auto-built house", factsSource: $("abPaste").value.trim() ? "pasted listing" : "entered" };
+    if (!f.footprint && !f.sqft) { $("abEra").innerHTML = `<span class="bad">Find the building or enter the square footage first.</span>`; return; }
+    draft = HouseUtil.autoHouse(f); planLevel = Math.min(1, draft.levels.length - 1); renderBuilder();
+    $("abEra").innerHTML = `<span class="ok">✓ Built ${draft.rooms.length} rooms on ${draft.levels.length} levels with ${draft.openings.length} floor openings and ${draft.doors.length} doors.</span> Check the plan on the right, adjust anything below, then press <b>Apply &amp; simulate</b>.`;
+  };
+  $("autoBuildBtn").onclick = () => { B.open(); setTimeout(() => { $("abTop").scrollIntoView({ block: "start" }); if (!$("abAddr").value) $("abAddr").value = $("addr").value || ""; abLinks($("abAddr").value.trim()); $("abAddr").focus(); }, 30); };
+  eraLine();
+
+
+  // ---------- Start ----------
+  const saved = store.get("ht3d.house");
+  let startCfg = PRESET;
+  if (saved && saved.levels && saved.rooms) { const v = HouseUtil.validate(saved); if (!v.errors.length) startCfg = saved; }
+  loadConfig(startCfg);
+  requestAnimationFrame(loop);
+  window.addEventListener("load", () => { if (live.loc && store.get("ht3d.live") !== false) startLive(false); });
+  setTimeout(() => { if (!window.view3d) $("fallback").style.display = "block"; }, 6000);
+})();
+</script>
+
+<!-- ============================ 3D VIEW ============================ -->
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+
+const host = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x000000, 0); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+host.appendChild(renderer.domElement);
+const labelRenderer = new CSS2DRenderer({ element: document.getElementById("labels") }); labelRenderer.setSize(innerWidth, innerHeight);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 900);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 10; controls.maxDistance = 300; controls.autoRotateSpeed = 0.6;
+function applyViewOffset() { const w = innerWidth, h = innerHeight, shift = w > 900 ? (340 + 24) / 2 - 60 : 0; camera.setViewOffset(w, h, -shift, 0, w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+applyViewOffset();
+scene.add(new THREE.HemisphereLight(0xbcd2ff, 0x2a2118, 1.3));
+const sunL = new THREE.DirectionalLight(0xffffff, 1.6); sunL.position.set(30, 60, 25); scene.add(sunL);
+const fillL = new THREE.DirectionalLight(0x9fb6ff, 0.5); fillL.position.set(-40, 20, -30); scene.add(fillL);
+
+const state = { explode: false, walls: true, particles: true, flowLabels: true, ground: true, roof: true, rotate: false, level: "all", E: 0 };
+let house = new THREE.Group(); scene.add(house);
+let levelGroups = [], roomObjs = [], floorMeshes = [], ventObjs = [], doorObjs = [], heaterFx = null, attic = null, groundGroup = null, bbox = null, selectedId = null, GRADE = 0;
+
+function mkChip() { const d = document.createElement("div"); d.className = "chip"; const o = new CSS2DObject(d); o.userData.el = d; return o; }
+function disposeHouse() {
+  house.traverse(o => { if (o.isCSS2DObject && o.element && o.element.parentNode) o.element.parentNode.removeChild(o.element); if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
+  scene.remove(house); house = new THREE.Group(); scene.add(house);
+}
+const glowTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,170,80,1)"); gr.addColorStop(0.4, "rgba(255,110,30,0.35)"); gr.addColorStop(1, "rgba(255,80,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+
+function build() {
+  const sim = window.sim, cfg = sim.cfg;
+  disposeHouse();
+  levelGroups = cfg.levels.map(() => { const g = new THREE.Group(); house.add(g); return g; });
+  const atticGroup = new THREE.Group(); house.add(atticGroup); levelGroups.push(atticGroup);
+  roomObjs = []; floorMeshes = []; ventObjs = []; doorObjs = [];
+  const rooms = sim.zones.filter(z => z.kind === "room");
+  bbox = { x0: Math.min(...rooms.map(z => z.x0)), x1: Math.max(...rooms.map(z => z.x1)), z0: Math.min(...rooms.map(z => z.z0)), z1: Math.max(...rooms.map(z => z.z1)), y1: Math.max(...sim.zones.map(z => z.floor + z.height)) };
+  // ground at grade: lowest level floor + (height − belowGrade)
+  const l0 = cfg.levels[0]; GRADE = l0.belowGrade > 0 ? Math.max(0, l0.height - l0.belowGrade) : 0;
+  groundGroup = new THREE.Group(); house.add(groundGroup);
+  {
+    const gs = new THREE.Shape(), m = 80; gs.moveTo(bbox.x0 - m, bbox.z0 - m); gs.lineTo(bbox.x1 + m, bbox.z0 - m); gs.lineTo(bbox.x1 + m, bbox.z1 + m); gs.lineTo(bbox.x0 - m, bbox.z1 + m);
+    if (GRADE > 0) { const l0r = rooms.filter(z => z.li === 0); const hx0 = Math.min(...l0r.map(z => z.x0)) - 0.4, hx1 = Math.max(...l0r.map(z => z.x1)) + 0.4, hz0 = Math.min(...l0r.map(z => z.z0)) - 0.4, hz1 = Math.max(...l0r.map(z => z.z1)) + 0.4; const hp = new THREE.Path(); hp.moveTo(hx0, hz0); hp.lineTo(hx0, hz1); hp.lineTo(hx1, hz1); hp.lineTo(hx1, hz0); gs.holes.push(hp);
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(hx1 - hx0 + 0.8, GRADE + 0.6, hz1 - hz0 + 0.8), new THREE.MeshStandardMaterial({ color: 0x5b4a36, transparent: true, opacity: 0.10, depthWrite: false, side: THREE.BackSide }));
+      soil.position.set((hx0 + hx1) / 2, (GRADE - 0.6) / 2, (hz0 + hz1) / 2); groundGroup.add(soil); }
+    // ShapeGeometry lies in XY with y = plan z; after rotation.x = −π/2, world z = −y, so negate plan z when building the shape
+    const flip = new THREE.Shape(gs.getPoints().map(p => new THREE.Vector2(p.x, -p.y))); gs.holes.forEach(hp => flip.holes.push(new THREE.Path(hp.getPoints().map(p => new THREE.Vector2(p.x, -p.y)))));
+    const g = new THREE.Mesh(new THREE.ShapeGeometry(flip), new THREE.MeshStandardMaterial({ color: 0x3a3226, roughness: 1, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+    g.rotation.x = -Math.PI / 2; g.position.y = GRADE - 0.02; groundGroup.add(g);
+    const grid = new THREE.GridHelper(Math.max(bbox.x1 - bbox.x0, bbox.z1 - bbox.z0) + 120, 35, 0x4b5563, 0x2b3442); grid.position.set((bbox.x0 + bbox.x1) / 2, GRADE - 0.01, (bbox.z0 + bbox.z1) / 2); grid.material.transparent = true; grid.material.opacity = 0.22; groundGroup.add(grid);
+  }
+  // rooms
+  const byLevel = {};
+  rooms.forEach(z => { (byLevel[z.li] = byLevel[z.li] || []).push(z); });
+  sim.zones.forEach((z, i) => {
+    if (z.kind !== "room") return;
+    const grp = levelGroups[z.li], w = z.x1 - z.x0, d = z.z1 - z.z0, cx = (z.x0 + z.x1) / 2, cz = (z.z0 + z.z1) / 2, H = z.height;
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.75, transparent: true, opacity: z.li ? 0.62 : 0.92 });
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.12, z.li ? 0.35 : 0.5, d - 0.12), floorMat); slab.position.set(cx, z.floor - (z.li ? 0.175 : 0.25), cz); slab.userData.zone = z.id; grp.add(slab); floorMeshes.push(slab);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x888888, transparent: true, opacity: 0.09, side: THREE.DoubleSide, depthWrite: false, roughness: 0.9 });
+    const walls = new THREE.Group();
+    [[w, cx, z.z0, 0], [w, cx, z.z1, 0], [d, z.x0, cz, Math.PI / 2], [d, z.x1, cz, Math.PI / 2]].forEach(([len, x, zz, rot]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), wallMat); m.position.set(x, z.floor + H / 2, zz); m.rotation.y = rot; walls.add(m); });
+    grp.add(walls);
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.7 });
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, H, d)), edgeMat); edges.position.set(cx, z.floor + H / 2, cz); grp.add(edges);
+    // windows: panes spread over exterior segments in proportion to length
+    if (z.win > 0 && z.extLen > 0) {
+      const paneMat = new THREE.MeshStandardMaterial({ color: 0x9bd8ff, emissive: 0x2a5a7a, emissiveIntensity: 0.4, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, metalness: 0.1, roughness: 0.1 });
+      const ph = Math.min(4, z.hAbove - 1.2), sill = z.floor + z.hBelow + Math.max(0.8, (z.hAbove - ph) * 0.55);
+      z.edges.forEach(e => e.extSegs.forEach(([a, b]) => {
+        const len = b - a, area = z.win * len / z.extLen, pw = Math.min(len - 0.6, area / ph); if (pw < 0.4) return;
+        const n = Math.max(1, Math.round(pw / 4)), each = pw / n, gap = (len - pw) / (n + 1);
+        for (let k = 0; k < n; k++) {
+          const c = a + gap * (k + 1) + each * k + each / 2, out = (e.side === "N" || e.side === "W") ? -0.04 : 0.04;
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(each, ph), paneMat);
+          if (e.fixed === "z") m.position.set(c, sill + ph / 2, e.at + out); else { m.position.set(e.at + out, sill + ph / 2, c); m.rotation.y = Math.PI / 2; }
+          grp.add(m);
+        }
+      }));
+    }
+    const div = document.createElement("div"); div.className = "lbl"; div.innerHTML = `<div class="n"></div><div class="tt"></div><div class="s"></div>`;
+    div.querySelector(".n").textContent = z.name;
+    const lbl = new CSS2DObject(div);
+    const same = byLevel[z.li].slice().sort((p, q) => (p.z0 + p.z1) - (q.z0 + q.z1)), rank = same.indexOf(z);
+    lbl.position.set(cx, z.floor + H + 0.6 + (2 - (rank % 3)) * 1.1, cz); grp.add(lbl);
+    roomObjs.push({ z, i, floorMat, wallMat, edgeMat, walls, div, lbl });
+  });
+  // heater
+  {
+    const hz = sim.zones[sim.heaterIdx], p = window.heaterPlan(cfg.heater, hz.r), g = new THREE.Group();
+    g.position.set(p.x, hz.floor, p.z); g.rotation.y = p.rot; levelGroups[hz.li].add(g);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 1.5), new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: 0.6, roughness: 0.45 })); cab.position.set(0, 1.3, 0); g.add(cab);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.18, 1.7), new THREE.MeshStandardMaterial({ color: 0x3a3f47, metalness: 0.7, roughness: 0.35 })); hood.position.set(0, 2.68, 0.05); g.add(hood);
+    const fb = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.7), new THREE.MeshBasicMaterial({ color: 0x050505 })); fb.position.set(0, 1.25, 0.76); g.add(fb);
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.95, emissive: 0x2a0d00 });
+    [[-0.5, 0.62, 0.15], [0.5, 0.62, -0.1], [0, 0.85, 0.05]].forEach(([xx, y, tilt]) => { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 1.9, 10), logMat); lg.rotation.z = Math.PI / 2; lg.rotation.y = tilt; lg.position.set(xx, y, 0.9); g.add(lg); });
+    const ember = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.5), new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); ember.rotation.x = -Math.PI / 2; ember.position.set(0, 0.48, 0.9); g.add(ember);
+    const flames = [];
+    for (let k = 0; k < 9; k++) {
+      const outer = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a1f, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.7, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const fg = new THREE.Group(); fg.add(outer, inner); inner.position.y = -0.1; fg.position.set(-1.05 + k * 0.26, 0.9, 0.95 + (Math.random() - 0.5) * 0.25); g.add(fg);
+      flames.push({ g: fg, phase: Math.random() * 10, f: 6 + Math.random() * 5 });
+    }
+    const light = new THREE.PointLight(0xff8a3d, 0, 0, 2); light.position.set(0, 1.7, 1.9); g.add(light);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.position.set(0, 1.3, 1.1); glow.scale.set(6, 4, 1); g.add(glow);
+    const front = new THREE.Vector3(0, 0, 1.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.rot);
+    heaterFx = { flames, ember, light, glow, li: hz.li, front: { x: p.x + front.x, z: p.z + front.z }, floor: hz.floor };
+  }
+  // floor openings
+  const grilleMat = c => new THREE.MeshStandardMaterial({ color: 0x1f2937, emissive: c, emissiveIntensity: 0, metalness: 0.5, roughness: 0.5 });
+  const ductMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, metalness: 0.75, roughness: 0.3, transparent: true, opacity: 0.38, depthWrite: false });
+  sim.links.forEach(l => {
+    if (!l.o) return;
+    const o = l.o, R = l.rect, A = sim.zones[l.a], Bz = sim.zones[l.b], upG = levelGroups[Bz.li], loG = levelGroups[A.li];
+    if (o.type === "stair") {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b6a45, roughness: 0.85 });
+      const rise = Bz.floor - A.floor, nS = Math.max(4, Math.round(rise / 0.67)), run = 0.88, alongZ = R.sz >= R.sx, widthS = alongZ ? R.sx : R.sz;
+      const top = alongZ ? R.z0 + 0.4 : R.x0 + 0.4, stairs = new THREE.Group();
+      for (let k = 0; k < nS; k++) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(alongZ ? widthS - 0.2 : run + 0.05, 0.12, alongZ ? run + 0.05 : widthS - 0.2), woodMat);
+        const off = top + (nS - 1 - k) * run + run / 2, y = A.floor + rise * (k + 1) / nS - 0.06;
+        if (alongZ) st.position.set(o.x, y, off); else st.position.set(off, y, o.z);
+        stairs.add(st);
+      }
+      loG.add(stairs);
+      const hole = new THREE.Mesh(new THREE.PlaneGeometry(R.sx, R.sz), new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.55, depthWrite: false })); hole.rotation.x = -Math.PI / 2; hole.position.set(o.x, Bz.floor + 0.04, o.z); upG.add(hole);
+      const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[R.x0, R.z0], [R.x1, R.z0], [R.x1, R.z1], [R.x0, R.z1]].map(([x, z]) => new THREE.Vector3(x, Bz.floor + 0.05, z))), new THREE.LineBasicMaterial({ color: 0xfbbf24 })); upG.add(outline);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(R.sx, 0.12, R.sz), new THREE.MeshStandardMaterial({ color: 0x7c5a3a, roughness: 0.8 })); lid.position.set(o.x, Bz.floor - 0.1, o.z); upG.add(lid);
+      const chip = mkChip(); chip.position.set(o.x, Bz.floor + 1.3, o.z); upG.add(chip);
+      ventObjs.push({ l, kind: "stair", hole, lid, chip });
+      return;
+    }
+    const col = o.type === "supply" ? 0xff7a1f : o.type === "return" ? 0x338ced : 0x9ca3af;
+    const mat = grilleMat(col);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(R.sx, 0.06, R.sz), mat); top.position.set(o.x, Bz.floor + 0.03, o.z); upG.add(top);
+    let duct = null;
+    const ceilA = A.floor + A.height;
+    if (o.type === "return" && l.ha < ceilA - 0.4) { duct = new THREE.Mesh(new THREE.BoxGeometry(R.sx, ceilA - l.ha, R.sz), ductMat); duct.position.set(o.x, (ceilA + l.ha) / 2, o.z); loG.add(duct); }
+    else if (Bz.kind === "room") { const boot = new THREE.Mesh(new THREE.BoxGeometry(R.sx, Math.max(0.3, Bz.floor - ceilA), R.sz), new THREE.MeshStandardMaterial({ color: 0x8a96a8, metalness: 0.7, roughness: 0.35, transparent: true, opacity: 0.6 })); boot.position.set(o.x, (ceilA + Bz.floor) / 2, o.z); loG.add(boot); }
+    const chip = mkChip(); chip.position.set(o.x, Bz.floor + 0.9, o.z); upG.add(chip);
+    ventObjs.push({ l, kind: o.type, mat, chip });
+  });
+  // doors
+  sim.links.forEach(l => {
+    if (l.kind !== "door") return;
+    const d = l.d, A = sim.zones[l.a], Bz = sim.zones[l.b], sw = HouseUtil.sharedWall(A.r, Bz.r);
+    const g = new THREE.Group(), H = d.h, W = d.w;
+    const frame = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-W / 2, 0, 0), new THREE.Vector3(-W / 2, H, 0), new THREE.Vector3(W / 2, H, 0), new THREE.Vector3(W / 2, 0, 0)]), new THREE.LineBasicMaterial({ color: 0x94e2b8, transparent: true, opacity: 0.9 }));
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.1, 0.14), new THREE.MeshStandardMaterial({ color: 0x8b6a45, roughness: 0.8 })); panel.position.y = H / 2 + 0.05;
+    g.add(frame, panel);
+    let px, pz;
+    if (sw) { const c = d.pos != null && d.pos >= sw.from && d.pos <= sw.to ? d.pos : (sw.from + sw.to) / 2; if (sw.axis === "z") { px = c; pz = sw.at; } else { px = sw.at; pz = c; g.rotation.y = Math.PI / 2; } }
+    else { px = ((A.x0 + A.x1) / 2 + (Bz.x0 + Bz.x1) / 2) / 2; pz = ((A.z0 + A.z1) / 2 + (Bz.z0 + Bz.z1) / 2) / 2; g.visible = false; }
+    g.position.set(px, A.floor, pz); levelGroups[A.li].add(g);
+    const chip = mkChip(); chip.position.set(px, A.floor + H + 0.4, pz); levelGroups[A.li].add(chip);
+    doorObjs.push({ l, g, panel, frame, chip, px, pz, drawn: !!sw });
+  });
+  // attic: gable roof over the top level's footprint
+  attic = null;
+  if (sim.atticIdx >= 0) {
+    const z = sim.zones[sim.atticIdx], ov = 1.0, x0 = z.x0 - ov, x1 = z.x1 + ov, z0 = z.z0 - ov, z1 = z.z1 + ov, y0 = z.floor, yr = z.floor + z.height;
+    const ridgeX = (x1 - x0) >= (z1 - z0);   // ridge runs along the long axis
+    const pts = ridgeX
+      ? [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, yr, (z0 + z1) / 2], [x1, yr, (z0 + z1) / 2]]
+      : [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [(x0 + x1) / 2, yr, z0], [(x0 + x1) / 2, yr, z1]];
+    const v = pts.map(p => new THREE.Vector3(...p));
+    const tris = ridgeX ? [[0, 1, 5], [0, 5, 4], [3, 4, 5], [3, 5, 2], [0, 4, 3], [1, 2, 5]] : [[0, 4, 5], [0, 5, 3], [1, 2, 5], [1, 5, 4], [0, 1, 4], [3, 5, 2]];
+    const geo = new THREE.BufferGeometry(); geo.setFromPoints(tris.flat().map(k => v[k])); geo.computeVertexNormals();
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x888888, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, roughness: 0.9 });
+    const roof = new THREE.Mesh(geo, roofMat); levelGroups[cfg.levels.length].add(roof);
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.75 });
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat); levelGroups[cfg.levels.length].add(e);
+    const div = document.createElement("div"); div.className = "lbl"; div.innerHTML = `<div class="n">Attic</div><div class="tt"></div><div class="s"></div>`;
+    const lbl = new CSS2DObject(div); lbl.position.set((z.x0 + z.x1) / 2, yr + 1.0, (z.z0 + z.z1) / 2); levelGroups[cfg.levels.length].add(lbl);
+    const pick = new THREE.Mesh(new THREE.BoxGeometry(z.x1 - z.x0, 0.1, z.z1 - z.z0), new THREE.MeshBasicMaterial({ visible: false })); pick.position.set((z.x0 + z.x1) / 2, y0 + 0.05, (z.z0 + z.z1) / 2); pick.userData.zone = "attic"; levelGroups[cfg.levels.length].add(pick); floorMeshes.push(pick);
+    attic = { z, roofMat, edgeMat, div, lbl, i: sim.atticIdx, ridgeX, x0, x1, z0, z1, y0, yr };
+  }
+  // level selector
+  const sel = document.getElementById("levelSel");
+  sel.innerHTML = `<option value="all">All levels</option>` + cfg.levels.map((l, i) => `<option value="${i}">${l.name}</option>`).join("") + (attic ? `<option value="${cfg.levels.length}">Attic</option>` : "");
+  sel.value = "all"; state.level = "all";
+  buildStreams();
+  particles.length = 0;
+  if (!build.didInit) { build.didInit = true; goView("iso", true); } else goView(currentView, false);
+}
+
+// ---------- Particles ----------
+const N = 4000;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(N * 3), pCol = new Float32Array(N * 3), pSize = new Float32Array(N), pAlpha = new Float32Array(N);
+pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("aColor", new THREE.BufferAttribute(pCol, 3).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("aSize", new THREE.BufferAttribute(pSize, 1).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute("aAlpha", new THREE.BufferAttribute(pAlpha, 1).setUsage(THREE.DynamicDrawUsage));
+const pMat = new THREE.ShaderMaterial({
+  uniforms: { uScale: { value: 1 } },
+  vertexShader: `attribute vec3 aColor; attribute float aSize; attribute float aAlpha; uniform float uScale; varying vec3 vC; varying float vA;
+    void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; vC = aColor; vA = aAlpha; }`,
+  fragmentShader: `varying vec3 vC; varying float vA;
+    void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); if (r > 0.5) discard; float a = smoothstep(0.5, 0.05, r); gl_FragColor = vec4(vC * (0.75 + 0.7 * a * a), a * vA); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+});
+const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
+function updatePointScale() { pMat.uniforms.uScale.value = renderer.getPixelRatio() * innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))); }
+updatePointScale();
+const particles = [];
+const LUT = Array.from({ length: 256 }, (_, k) => { const [r, g, b] = tempRGB(48 + k * (40 / 255)); const c = new THREE.Color(`rgb(${r},${g},${b})`); return [c.r, c.g, c.b]; });
+const lut = F => LUT[Math.max(0, Math.min(255, Math.round((F - 48) / 40 * 255)))];
+const P = (x, y, z, w, v, L) => ({ x, y, z, w, v, L });
+function mkPath(pts) { const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y, pts[k].z - pts[k - 1].z)); return { pts, cum, len: cum[cum.length - 1] || 1 }; }
+const revCache = new WeakMap();
+function rev(p) { let r = revCache.get(p); if (!r) { r = mkPath(p.pts.slice().reverse()); revCache.set(p, r); } return r; }
+
+let streams = [];
+function buildStreams() {
+  const sim = window.sim; streams = [];
+  const cen = z => [(z.x0 + z.x1) / 2, (z.z0 + z.z1) / 2];
+  const sourceIn = (z, nearX, nearZ) => {   // where warm air comes from inside a lower room
+    if (heaterFx && sim.zones[sim.heaterIdx] === z) return { x: heaterFx.front.x, z: heaterFx.front.z };
+    const [cx, cz] = cen(z); return { x: cx * 0.5 + nearX * 0.5, z: cz * 0.5 + nearZ * 0.5 };
+  };
+  for (const l of sim.links) {
+    const A = l.a >= 0 ? sim.zones[l.a] : null, Bz = l.b >= 0 ? sim.zones[l.b] : null;
+    if (l.o && l.o.type !== "stair") {
+      const o = l.o, ceilA = A.floor + A.height, [bx, bz] = cen(Bz), s = sourceIn(A, o.x, o.z), LA = A.li, LB = Bz.li;
+      const topB = Bz.kind === "attic" ? Bz.floor + Bz.height * 0.6 : Bz.floor + Bz.height - 0.6;
+      if (o.type === "return") {
+        const pts = [P(bx, topB, bz, 4, 0.45, LB), P(o.x * 0.7 + bx * 0.3, Bz.floor + Bz.height * 0.6, o.z * 0.7 + bz * 0.3, 2.5, 0.55, LB), P(o.x, Bz.floor + 2, o.z, 1.1, 0.8, LB), P(o.x, Bz.floor + 0.25, o.z, 0.4, 1.2, LB),
+                     P(o.x, ceilA - 0.1, o.z, 0.4, 1.3, LA), P(o.x, l.ha + 0.3, o.z, 0.4, 1.3, LA)];
+        const sink = sourceIn(A, o.x, o.z);
+        pts.push(P(o.x * 0.5 + sink.x * 0.5, A.floor + 0.8, o.z * 0.5 + sink.z * 0.5, 2.0, 0.8, LA), P(sink.x, A.floor + 0.9, sink.z, 1.0, 0.8, LA));
+        const path = mkPath(pts);
+        streams.push({ l, path, rate: 0.30, flow: () => -sim.cfm(l), ends: () => [sim.tempAtF(l.b, Bz.floor), sim.tempAtF(l.b, Bz.floor)] });
+      } else {
+        const path = mkPath([P(s.x, A.floor + 2.6, s.z, 0.9, 1.2, LA), P(s.x * 0.6 + o.x * 0.4, ceilA - 0.9, s.z * 0.6 + o.z * 0.4, 1.6, 1.0, LA), P(o.x, ceilA - 0.15, o.z, 0.35, 1.5, LA),
+          P(o.x, Bz.floor + 0.3, o.z, 0.35, 1.4, LB), P(o.x, Bz.floor + Bz.height * 0.35, o.z, 1.0, 1.0, LB), P(o.x, topB, o.z, 2.2, 0.6, LB), P(bx, topB + 0.3, bz, 4.5, 0.45, LB)]);
+        streams.push({ l, path, rate: 0.30, flow: () => sim.cfm(l), ends: () => [sim.tempAtF(l.a, ceilA), sim.tempF(l.b)] });
+        streams.push({ l, path: mkPath([P(o.x - 0.2, ceilA - 0.3, o.z, 0.4, 0.8, LA), P(o.x - 0.2, Bz.floor + 0.6, o.z, 0.4, 0.6, LB), P(o.x, Bz.floor + 2.2, o.z, 1.5, 0.5, LB)]), noRev: true, rate: 0.30, flow: () => sim.xcfm(l), ends: () => [sim.tempAtF(l.a, ceilA), sim.tempF(l.b)] });
+      }
+    } else if (l.o && l.o.type === "stair") {
+      const o = l.o, R = l.rect, alongZ = R.sz >= R.sx, LA = A.li, LB = Bz.li, ceilA = A.floor + A.height, [bx, bz] = cen(Bz);
+      const runLen = Math.max(R.sx, R.sz) + 4, t0 = alongZ ? R.z0 : R.x0, side = alongZ ? R.sx : R.sz;
+      const at = (along, across, y, w, v, L) => alongZ ? P(o.x + across, y, t0 + along, w, v, L) : P(t0 + along, y, o.z + across, w, v, L);
+      const up = mkPath([at(runLen + 2, side * 0.25, A.floor + 6, 3, 0.6, LA), at(runLen * 0.55, side * 0.25, ceilA - 0.4, 1.0, 0.9, LA), at(1.0, side * 0.25, Bz.floor + 0.6, 1.0, 0.9, LB), P(bx * 0.6 + o.x * 0.4, Bz.floor + Bz.height * 0.5, bz * 0.6 + o.z * 0.4, 2, 0.6, LB), P(bx, Bz.floor + Bz.height - 0.8, bz, 3.5, 0.45, LB)]);
+      const down = mkPath([P(bx * 0.5 + o.x * 0.5, Bz.floor + 1.0, bz * 0.5 + o.z * 0.5, 3, 0.5, LB), at(1.0, -side * 0.3, Bz.floor + 0.7, 0.9, 0.8, LB), at(runLen * 0.55, -side * 0.3, A.floor + 3.8, 0.9, 1.0, LA), at(runLen, -side * 0.3, A.floor + 0.9, 1.0, 1.0, LA), at(runLen + 4, -side * 0.2, A.floor + 0.8, 3.5, 0.5, LA)]);
+      const net = mkPath([at(runLen, 0, A.floor + 3, 1.4, 0.8, LA), at(runLen * 0.5, 0, ceilA - 0.9, 1.2, 1.0, LA), at(0.8, 0, Bz.floor + 0.6, 1.2, 1.0, LB), P(bx, Bz.floor + Bz.height * 0.6, bz, 2.5, 0.6, LB)]);
+      streams.push({ l, path: up, noRev: true, rate: 0.12, flow: () => sim.xcfm(l), ends: () => [sim.tempAtF(l.a, ceilA), sim.tempF(l.b)] });
+      streams.push({ l, path: down, noRev: true, rate: 0.12, flow: () => sim.xcfm(l), ends: () => [sim.tempAtF(l.b, Bz.floor), sim.tempAtF(l.a, A.floor + 1)] });
+      streams.push({ l, path: net, rate: 0.2, flow: () => sim.cfm(l), ends: () => [sim.tempAtF(l.a, ceilA), sim.tempF(l.b)] });
+    } else if (l.kind === "door") {
+      const dob = doorObjs.find(q => q.l === l); if (!dob) continue;
+      const [ax, az] = cen(A), [bx, bz] = cen(Bz), dx = dob.px, dz = dob.pz, H = l.H, W = l.d.w, F0 = A.floor, L = A.li;
+      const nA = [dx * 0.55 + ax * 0.45, dz * 0.55 + az * 0.45], nB = [dx * 0.55 + bx * 0.45, dz * 0.55 + bz * 0.45];
+      const top = mkPath([P(nA[0], F0 + H + 0.3, nA[1], 3, 0.5, L), P(dx, F0 + H - 0.8, dz, W, 0.8, L), P(nB[0], F0 + H + 0.2, nB[1], 3, 0.5, L)]);
+      const low = mkPath([P(nB[0], F0 + 0.7, nB[1], 3, 0.5, L), P(dx, F0 + 0.7, dz, W, 0.8, L), P(nA[0], F0 + 0.8, nA[1], 3, 0.5, L)]);
+      const mid = mkPath([P(nA[0], F0 + H / 2, nA[1], 2.5, 0.6, L), P(dx, F0 + H / 2, dz, W, 0.8, L), P(nB[0], F0 + H / 2, nB[1], 2.5, 0.6, L)]);
+      streams.push({ l, door: true, top, low, rate: 0.10, flow: () => sim.xcfm(l) });
+      streams.push({ l, path: mid, rate: 0.15, flow: () => sim.cfm(l), ends: () => [sim.tempF(l.a), sim.tempF(l.b)] });
+    } else if (l.kind === "rim") {
+      const z = A, [cx, cz] = cen(z), y = val(l.ha), Wd = z.x1 - z.x0;
+      const path = mkPath([P(cx, y, z.z1 + 3, Wd * 0.7, 0.6, z.li), P(cx, y, z.z1 - 0.3, Wd * 0.7, 0.6, z.li), P(cx, y - 2, cz + (z.z1 - cz) * 0.4, Wd * 0.5, 0.4, z.li)]);
+      streams.push({ l, path, rate: 0.6, flow: () => -sim.cfm(l), ends: () => [sim.ctl.outF, sim.tempF(l.a)] });
+    } else if (l.kind === "ceilLeak") {
+      const z = A, [cx, cz] = cen(z), top = z.floor + z.height, toAttic = l.b >= 0, LB = toAttic ? Bz.li : z.li;
+      const path = mkPath([P(cx, top - 1.2, cz, 3.5, 0.4, z.li), P(cx, top - 0.05, cz, 3.5, 0.5, z.li), P(cx, (toAttic ? Bz.floor : top) + 1.6, cz, 4.0, 0.5, LB)]);
+      streams.push({ l, path, rate: 0.4, flow: () => sim.cfm(l), ends: () => [sim.tempAtF(l.a, top), toAttic ? sim.tempF(l.b) : sim.ctl.outF] });
+    } else if (l.kind === "soffit" && attic) {
+      const a = attic, Li = A.li, mid = (a.ridgeX ? (a.z0 + a.z1) : (a.x0 + a.x1)) / 2;
+      const p1 = a.ridgeX ? [P((a.x0 + a.x1) / 2, a.y0 - 0.3, a.z1 + 0.5, (a.x1 - a.x0) * 0.8, 0.6, Li), P((a.x0 + a.x1) / 2, a.y0 + 0.4, a.z1 - 1.5, (a.x1 - a.x0) * 0.8, 0.5, Li), P((a.x0 + a.x1) / 2, a.y0 + 1.2, mid + 1, (a.x1 - a.x0) * 0.6, 0.4, Li)]
+                         : [P(a.x1 + 0.5, a.y0 - 0.3, (a.z0 + a.z1) / 2, (a.z1 - a.z0) * 0.8, 0.6, Li), P(a.x1 - 1.5, a.y0 + 0.4, (a.z0 + a.z1) / 2, (a.z1 - a.z0) * 0.8, 0.5, Li), P(mid + 1, a.y0 + 1.2, (a.z0 + a.z1) / 2, (a.z1 - a.z0) * 0.6, 0.4, Li)];
+      streams.push({ l, path: mkPath(p1), rate: 0.22, flow: () => -sim.cfm(l), ends: () => [sim.ctl.outF, sim.tempF(l.a)] });
+    } else if (l.kind === "ridge" && attic) {
+      const a = attic, Li = A.li, rx = (a.x0 + a.x1) / 2, rz = (a.z0 + a.z1) / 2, len = a.ridgeX ? a.x1 - a.x0 : a.z1 - a.z0;
+      const p1 = [P(rx, a.y0 + 1.5, rz, len * 0.6, 0.4, Li), P(rx, a.yr - 0.3, rz, len * 0.8, 0.5, Li), P(rx, a.yr + 3.0, rz, len * 0.8, 0.7, Li)];
+      streams.push({ l, path: mkPath(p1), rate: 0.22, flow: () => sim.cfm(l), ends: () => [sim.tempF(l.a), sim.ctl.outF] });
+    }
+  }
+  streams.forEach(s => s.acc = Math.random());
+}
+const val = x => (typeof x === "function" ? x() : x);
+
+function spawn(path, Tf, Tt, cfm) {
+  if (particles.length >= N) return;
+  particles.push({ path, s: 0, Tf, Tt, speed: Math.min(9, 1.4 + 2.4 * Math.sqrt(cfm / 50)), jx: Math.random() - 0.5, jy: Math.random() - 0.5, jz: Math.random() - 0.5, ph: Math.random() * 6.28, sz: 0.38 + Math.random() * 0.3 });
+}
+function levelShown(L) { return state.level === "all" || +state.level === L; }
+function updateParticles(dt, t) {
+  const sim = window.sim;
+  if (!state.particles) { pGeo.setDrawRange(0, 0); return; }
+  for (const s of streams) {
+    const f = s.flow(); if (!isFinite(f) || Math.abs(f) < 1.5) continue;
+    s.acc += Math.min(Math.abs(f), 600) * s.rate * dt;
+    while (s.acc >= 1) {
+      s.acc -= 1;
+      if (s.door) { const Ta = sim.tempF(s.l.a), Tb = sim.tempF(s.l.b); if (Ta >= Tb) { spawn(s.top, Ta, Tb, f); spawn(s.low, Tb, Ta, f); } else { spawn(rev(s.top), Tb, Ta, f); spawn(rev(s.low), Ta, Tb, f); } s.acc -= 1; }
+      else { const [Ta, Tb] = s.ends(); if (f >= 0) spawn(s.path, Ta, Tb, f); else if (!s.noRev) spawn(rev(s.path), Tb, Ta, -f); }
+    }
+  }
+  let n = 0; const E = state.E;
+  for (let k = particles.length - 1; k >= 0; k--) {
+    const p = particles[k], path = p.path, pts = path.pts;
+    const d = p.s * path.len; let seg = 1; while (seg < pts.length - 1 && path.cum[seg] < d) seg++;
+    const a = pts[seg - 1], b = pts[seg], segLen = path.cum[seg] - path.cum[seg - 1] || 1, u = Math.min(1, Math.max(0, (d - path.cum[seg - 1]) / segLen));
+    p.s += p.speed * (a.v + (b.v - a.v) * u) * dt / path.len;
+    if (p.s >= 1) { particles[k] = particles[particles.length - 1]; particles.pop(); continue; }
+    const L = u < 0.5 ? a.L : b.L; if (!levelShown(L)) continue;
+    const w = a.w + (b.w - a.w) * u, ya = a.y + a.L * E, yb = b.y + b.L * E, sw = Math.sin(t * 1.7 + p.ph) * 0.12 * w;
+    pPos[n * 3] = a.x + (b.x - a.x) * u + p.jx * w + sw;
+    pPos[n * 3 + 1] = ya + (yb - ya) * u + p.jy * Math.min(w, 2) * 0.35;
+    pPos[n * 3 + 2] = a.z + (b.z - a.z) * u + p.jz * w + Math.cos(t * 1.3 + p.ph) * 0.12 * w;
+    const c = lut(p.Tf + (p.Tt - p.Tf) * p.s); pCol[n * 3] = c[0]; pCol[n * 3 + 1] = c[1]; pCol[n * 3 + 2] = c[2];
+    pSize[n] = p.sz; pAlpha[n] = Math.min(1, p.s / 0.08, (1 - p.s) / 0.15) * 0.9; n++;
+  }
+  pGeo.setDrawRange(0, n);
+  for (const key of ["position", "aColor", "aSize", "aAlpha"]) pGeo.attributes[key].needsUpdate = true;
+}
+
+// ---------- Views & interaction ----------
+let tween = null, currentView = "iso";
+function viewFor(name) {
+  const b = bbox, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, span = Math.max(b.x1 - b.x0, b.z1 - b.z0, b.y1 * 1.2), cy = b.y1 / 2;
+  const L = state.level === "all" ? null : +state.level, sim = window.sim;
+  let ty = cy;
+  if (L != null) { const zs = sim.zones.filter(z => z.li === L); if (zs.length) ty = zs[0].floor + zs[0].height / 2 + L * state.E; }
+  if (name === "plan") return { pos: [cx + 0.01, ty + span * 2.4, cz + 1], tgt: [cx, ty, cz] };
+  if (name === "section") return { pos: [cx, ty + 1.5, cz + span * 2.3], tgt: [cx, ty, cz] };
+  return { pos: [cx + span * 1.55, ty + span * 1.15, cz + span * 1.6], tgt: [cx, ty, cz] };
+}
+function goView(name, instant) {
+  currentView = name; const v = viewFor(name);
+  if (instant) { camera.position.set(...v.pos); controls.target.set(...v.tgt); controls.update(); tween = null; }
+  else tween = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(...v.pos), t1: new THREE.Vector3(...v.tgt) };
+  document.querySelectorAll("#viewBtns button").forEach(b => b.classList.toggle("on", b.dataset.view === name));
+}
+document.querySelectorAll("#viewBtns button").forEach(b => b.onclick = () => goView(b.dataset.view));
+document.getElementById("levelSel").onchange = e => { state.level = e.target.value; goView(currentView); };
+document.querySelectorAll("#toggleBtns button").forEach(b => b.onclick = () => { const k = b.dataset.t; state[k] = !state[k]; b.classList.toggle("on", state[k]); if (k === "rotate") controls.autoRotate = state.rotate; });
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let downXY = null;
+renderer.domElement.addEventListener("pointerdown", e => { downXY = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(floorMeshes.filter(m => m.parent.visible), false)[0]; if (hit) window.selectZone(hit.object.userData.zone);
+});
+addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight); applyViewOffset(); updatePointScale(); });
+
+// ---------- Frame ----------
+const tmpC = new THREE.Color(), WHITE = new THREE.Color(0xffffff), CONC = new THREE.Color(0x6b6f76);
+let chipAcc = 1, clock = 0;
+const chip = (o, text, cls, show) => { o.visible = show; if (show) { o.userData.el.textContent = text; o.userData.el.className = "chip " + cls; } };
+const r0 = v => Math.round(Math.abs(v));
+function setTemp(F) { const [cr, cg, cb] = tempRGB(F); tmpC.setRGB(cr / 255, cg / 255, cb / 255, THREE.SRGBColorSpace); return tmpC; }
+function frame(dt) {
+  const sim = window.sim; if (!bbox) return;
+  clock += dt;
+  if (tween) { tween.t = Math.min(1, tween.t + dt / 0.9); const e = tween.t < 0.5 ? 4 * tween.t ** 3 : 1 - Math.pow(-2 * tween.t + 2, 3) / 2; camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if (tween.t >= 1) tween = null; }
+  const prevE = state.E; state.E += ((state.explode ? 10 : 0) - state.E) * Math.min(1, dt * 4);
+  if (!tween && Math.abs(state.E - prevE) > 1e-4) { const dE = (state.E - prevE) * (levelGroups.length - 1) * 0.5, dir = camera.position.clone().sub(controls.target).normalize(); controls.target.y += dE; camera.position.y += dE; camera.position.addScaledVector(dir, Math.abs(dE) * (state.explode ? 1.3 : -1.3)); }
+  levelGroups.forEach((g, i) => { g.position.y = i * state.E; g.visible = levelShown(i); });
+  if (attic) levelGroups[levelGroups.length - 1].visible = state.roof && levelShown(levelGroups.length - 1);
+  groundGroup.visible = state.ground && (state.level === "all" || state.level === "0");
+  for (const r of roomObjs) {
+    const F = sim.tempF(r.i), c = setTemp(F), sel = selectedId === r.z.id;
+    r.floorMat.color.copy(c); r.floorMat.emissive.copy(c).multiplyScalar(0.12); if (r.z.heavy) r.floorMat.color.lerp(CONC, 0.45);
+    r.wallMat.color.copy(c); r.wallMat.opacity = sel ? 0.2 : 0.085; r.walls.visible = state.walls;
+    r.edgeMat.color.copy(sel ? WHITE : c); r.edgeMat.opacity = sel ? 1 : 0.7;
+  }
+  if (attic) { const F = sim.tempF(attic.i), c = setTemp(F), sel = selectedId === "attic"; attic.roofMat.color.copy(c); attic.roofMat.opacity = sel ? 0.3 : 0.16; attic.edgeMat.color.copy(sel ? WHITE : c); }
+  if (heaterFx) {
+    const fire = sim.fire, on = fire > 0.02;
+    for (const f of heaterFx.flames) { const nn = 0.75 + 0.25 * Math.sin(clock * f.f + f.phase) + 0.12 * Math.sin(clock * 17 + f.phase * 3), h = on ? (0.45 + 0.95 * fire) * nn : 0.001; f.g.scale.set(1 + 0.15 * Math.sin(clock * 9 + f.phase), h, 1); f.g.position.y = 0.72 + h * 0.5; f.g.visible = on; }
+    heaterFx.ember.material.opacity = on ? 0.45 + 0.45 * fire : 0.15; heaterFx.light.intensity = on ? (90 + 260 * fire) * (0.9 + 0.1 * Math.sin(clock * 13)) : 3; heaterFx.glow.material.opacity = on ? 0.35 + 0.55 * fire : 0.05;
+  }
+  for (const v of ventObjs) {
+    const open = sim.ctl.open[v.l.id] > 0;
+    if (v.kind === "stair") { v.hole.visible = open; v.lid.visible = !open; continue; }
+    const c = v.kind === "return" ? -sim.cfm(v.l) : sim.cfm(v.l);
+    v.mat.emissiveIntensity = open ? Math.min(2.2, (Math.max(0, c) + sim.xcfm(v.l)) / 40) : 0; v.mat.color.set(open ? 0x1f2937 : 0x4b5563);
+  }
+  for (const d of doorObjs) { const open = d.l.d.always || sim.ctl.doorOpen[d.l.id]; d.panel.visible = !open; d.frame.visible = open; }
+  chipAcc += dt;
+  if (chipAcc > 0.2) {
+    chipAcc = 0; const fl = sim.flows();
+    for (const r of roomObjs) {
+      const F = sim.tempF(r.i), tt = r.div.querySelector(".tt"); tt.textContent = F.toFixed(1) + "°F"; tt.style.color = tempHex(F);
+      r.div.querySelector(".s").textContent = selectedId === r.z.id ? (r.i === sim.heaterIdx ? `${Math.round(sim.stats.QhW * 3.412 / 100) * 100} BTU/h heater` : `+${Math.round(fl[r.i].heat / 10) * 10} BTU/h from below`) : "";
+      r.lbl.visible = levelShown(r.z.li) && !(currentView === "plan" && state.E < 1 && r.z.li < sim.nLevels - 1 && state.level === "all");
+    }
+    if (attic) { const F = sim.tempF(attic.i), tt = attic.div.querySelector(".tt"); tt.textContent = F.toFixed(1) + "°F"; tt.style.color = tempHex(F); attic.lbl.visible = state.roof && levelShown(attic.z.li) && currentView !== "plan"; }
+    for (const v of ventObjs) {
+      const show = state.flowLabels && levelShown(sim.zones[v.l.b].li), open = sim.ctl.open[v.l.id] > 0, c = sim.cfm(v.l);
+      if (v.kind === "stair") chip(v.chip, open ? `stair ${c >= 0 ? "↑" : "↓"}${r0(c)} · ⇅${r0(sim.xcfm(v.l))} CFM` : "stair closed", "x", show);
+      else if (v.kind === "return") chip(v.chip, open ? `${-c >= 0 ? "↓" : "↑"} ${r0(c)} CFM` : "covered", -c >= 0 ? "down" : "up", show);
+      else chip(v.chip, open ? `${c >= 0 ? "↑" : "↓"} ${r0(c)} CFM` : "closed", c >= 0 ? "up" : "down", show);
+    }
+    for (const d of doorObjs) chip(d.chip, `⇄ ${r0(sim.xcfm(d.l) + Math.abs(sim.cfm(d.l)))} CFM`, "x", state.flowLabels && d.drawn && levelShown(sim.zones[d.l.a].li));
+  }
+  updateParticles(dt, clock);
+  controls.update(); renderer.render(scene, camera); labelRenderer.render(scene, camera);
+}
+
+window.view3d = { frame, build, rebuildStreams() { buildStreams(); }, select(id) { selectedId = id; } };
+build();
+document.getElementById("fallback").style.display = "none";
+</script>
+</body>
+</html>

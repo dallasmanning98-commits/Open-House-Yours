@@ -6,6 +6,8 @@ An interactive 3D model of how a fan-less heater (such as a vent-free gas log in
 
 **▶ Run it:** https://dallasmanning98-commits.github.io/Open-House-Yours/
 
+**▶ Alternate auto-builder:** https://dallasmanning98-commits.github.io/Open-House-Yours/auto-build.html shows a clickable map of nearby building outlines, so you can pick your house when the address pin lands in the street. It also has a story-and-a-half layout with knee-wall attics and a center hall for floors with several bedrooms.
+
 ![Example house](docs/iso.png)
 
 ## Build your house from its address
